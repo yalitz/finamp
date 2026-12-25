@@ -24,7 +24,7 @@ enum ComplicationProgress {
 
     static func update(_ nowPlaying: NowPlaying) {
         var state: [String: Any] = [:]
-        var time = "none", place = "none", colour = "none", title = "", artist = "", source = ""
+        var time = "none", place = "none", colour = "none", title = "", artist = "", source = "", left = ""
         if nowPlaying.hasTrack, nowPlaying.duration > 0 {
             let now = Date()
             let speed = max(nowPlaying.speed, 0.01)
@@ -53,11 +53,14 @@ enum ComplicationProgress {
             title = nowPlaying.title
             artist = nowPlaying.artist
             source = nowPlaying.queueSource
+            // What the queue card's time left adds to this track's: the tracks after it, in seconds at the playing
+            // speed, exactly as the card reads them (`after`). They can change length with the same count.
+            left = "\(Int((nowPlaying.queueRemaining / speed).rounded()))"
         }
         // The texts too: a title, artist or source can arrive in a later update for the same track.
         let marks = ["FinampProgress": time, "FinampQueueRing": place, "FinampTitle": [place, title].joined(separator: "\n"),
                      "FinampNowPlaying": [time, colour, title, artist].joined(separator: "\n"),
-                     "FinampQueue": [time, place, title, source].joined(separator: "\n")]
+                     "FinampQueue": [time, place, title, source, left].joined(separator: "\n")]
         let changed = kinds.filter { shown[$0] != marks[$0] }
         guard !changed.isEmpty else { return }
         UserDefaults(suiteName: group)?.set(state, forKey: key)

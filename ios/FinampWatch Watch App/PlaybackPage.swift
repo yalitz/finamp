@@ -190,7 +190,8 @@ struct PlaybackPage: View {
             guard isActive else { return }
             let every = ConnectionPolicy.Playback.refreshEvery
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(every))
+                // Cancelled when the page rests: no request on the way out.
+                do { try await Task.sleep(for: .seconds(every)) } catch { return }
                 if Date.now.timeIntervalSince(store.receivedAt) >= every {
                     try? await PhoneConnection.shared.refreshNowPlaying()
                 }

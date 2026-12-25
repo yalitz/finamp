@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 python3 - <<'PY'
 import glob, re, sys
 
-files = sorted(glob.glob("ios/FinampWatch Watch App/**/*.swift", recursive=True)) + ["ios/Runner/WatchBridge.swift"] \
+files = sorted(glob.glob("ios/FinampWatch Watch App/**/*.swift", recursive=True)) \
+    + sorted(glob.glob("ios/FinampWatch Complication/**/*.swift", recursive=True)) + ["ios/Runner/WatchBridge.swift"] \
     + sorted(glob.glob("lib/services/watch/*.dart")) + ["lib/services/watch_helper.dart"]
 path_re = re.compile(r"`((?:lib|ios/Runner)/[\w/.\-]+\.(?:dart|arb|swift))`")
 line_re = re.compile(r"(?:lib|ios/Runner)/[\w/.\-]+\.(?:dart|arb|swift):\d+|`:\d+`")

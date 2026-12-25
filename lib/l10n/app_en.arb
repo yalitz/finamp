@@ -3904,6 +3904,10 @@
     "@watchFileNotKept": {
         "description": "Error shown on the Apple Watch when the iPhone cannot save a downloaded file."
     },
+    "watchDownloadAddress": "Downloads to the watch need a server address without a user name, password or query. Change the server address in Finamp to download to the watch.",
+    "@watchDownloadAddress": {
+        "description": "Error shown on the Apple Watch when the user's Jellyfin server address in Finamp contains a user name, password or query, which can't be sent to the watch."
+    },
     "watchFileOutsideServer": "This file isn't on the server Finamp is signed in to. Download it again.",
     "@watchFileOutsideServer": {
         "description": "Error shown on the Apple Watch when it asks the iPhone for a download from an address that isn't the user's server."

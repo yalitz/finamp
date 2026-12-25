@@ -48,6 +48,9 @@ final class WatchMode {
         DownloadStore.shared.resumeQueued()
     }
 
+    // The account the downloads belong to (`rememberOwner`), none before the first.
+    var owner: String? { UserDefaults.standard.string(forKey: Self.ownerKey) }
+
     func rememberOwner(_ account: String) {
         guard UserDefaults.standard.string(forKey: Self.ownerKey) == nil else { return }
         UserDefaults.standard.set(account, forKey: Self.ownerKey)

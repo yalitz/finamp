@@ -41,6 +41,8 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         }
         // The delegate methods hand what they received to the main queue: what they queued runs before the task ends.
         await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        // And what they changed in the downloads is on disk before watchOS suspends the app.
+        DownloadStore.flushIndex()
     }
 
     // The watch mode helper's updates, applied as the phone's are.
@@ -804,12 +806,26 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         // Back on screen (not the launch itself): the lists and pages shown ask again.
         if name == "active", before != "active", before != "starting" { PhoneUpdates.shared.mayHaveChanged() }
         if name != "active" { stopCountingSilence() }
-        if name == "inactive" || name == "background" { closeWhileOffScreen() }
+        closeIfOffScreen()
         // On screen with a session that never finished activating (an app woken in the background can stay without
         // one for hours, until a relaunch): `Recovery.closeAfter` ends it; this line names it.
         if name == "active", WCSession.isSupported(), WCSession.default.activationState != .activated {
             WatchLog.warning("connection: on screen and the session not activated, \((ContinuousClock.now - launchedAt).ms) ms after launch (\(Self.describe(WCSession.default)))")
         }
+    }
+
+    // Dimmed: the wrist is down on a watch with an always-on display.
+    @MainActor private var dimmed = false
+    @MainActor func noteDimmed(_ dimmed: Bool) {
+        self.dimmed = dimmed
+        closeIfOffScreen()
+    }
+
+    // Off screen: in the background, or inactive and dimmed (the wrist down). Inactive alone is not: Control Center or
+    // a notification over the app leaves it inactive with the screen on.
+    @MainActor private func closeIfOffScreen() {
+        let scene = Self.scene
+        if scene == "background" || (scene == "inactive" && dimmed) { closeWhileOffScreen() }
     }
 
     // In reach and not answering, and the wrist went down: close now, while nothing is on screen, so the next time
@@ -826,6 +842,7 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
             ? "connection: closing while off screen (not answering for \(Int(-(notAnsweringSince ?? Date()).timeIntervalSinceNow)) s, \(unansweredChecks) basic requests unanswered)"
             : "connection: closing while off screen (not reachable for \(stuckFor.ms) ms of waiting, restarted once; \(Self.describe(WCSession.default)))")
         WatchLog.shared.flush(wait: true)
+        DownloadStore.flushIndex()
         exit(0)
     }
     nonisolated private static var scene: String {
@@ -901,19 +918,25 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         }
     }
 
-    // A downloaded file the iPhone fetched for the watch: moved into place before returning, as WatchConnectivity
-    // deletes it then.
+    // A downloaded file the iPhone fetched for the watch: set aside before returning, as WatchConnectivity deletes it
+    // then (`DownloadStore.keep`).
     nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
         guard let description = file.metadata?["watchFile"] as? String else { return }
-        let size = DownloadStore.keep(file.fileURL, as: description)
-        DispatchQueue.main.async { DownloadStore.shared.phoneSent(description, size: size) }
+        let received = DownloadStore.keep(file.fileURL, as: description)
+        let requested = file.metadata?["url"] as? String, account = file.metadata?["account"] as? String
+        DispatchQueue.main.async {
+            DownloadStore.shared.phoneSent(description, file: received, requested: requested, account: account)
+        }
     }
 
     // A download the iPhone couldn't fetch or send (queued by WatchConnectivity, so it arrives even after a drop).
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         guard let description = userInfo["watchFile"] as? String, let detail = userInfo["failed"] as? String else { return }
         let retry = userInfo["retry"] as? Bool ?? false
-        DispatchQueue.main.async { DownloadStore.shared.phoneFailed(description, detail: detail, retry: retry) }
+        let url = userInfo["url"] as? String, account = userInfo["account"] as? String
+        DispatchQueue.main.async {
+            DownloadStore.shared.phoneFailed(description, detail: detail, retry: retry, url: url, account: account)
+        }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {

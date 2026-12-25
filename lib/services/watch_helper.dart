@@ -478,14 +478,21 @@ bool _pushing = false;
 
 final List<void Function()> _stopListening = [];
 
+// Counts Finamp's queue changes while the watch is followed (`queueRevision` in now playing).
+int _queueRevision = 0;
+
 void _startPushing() {
   if (_pushing) return;
   _pushing = true;
   final container = GetIt.instance<ProviderContainer>();
   _stopListening.addAll([
     GetIt.instance<QueueService>().getCurrentTrackStream().listen((_) => _scheduleNowPlayingPush()).cancel,
-    // Queue edits (reorder, remove, add) change `queueEntryIds`, so the watch's queue sheet reloads.
-    GetIt.instance<QueueService>().getQueueStream().listen((_) => _scheduleNowPlayingPush()).cancel,
+    // Queue edits (reorder, remove, add) change `queueRevision` (and `queueEntryIds` when within the first entries), so
+    // the watch's queue sheet reloads, Show More's later entries too.
+    GetIt.instance<QueueService>().getQueueStream().listen((_) {
+      _queueRevision++;
+      _scheduleNowPlayingPush();
+    }).cancel,
     GetIt.instance<MusicPlayerBackgroundTask>().playbackState.listen((_) => _scheduleNowPlayingPush()).cancel,
     // Metadata arrives after the track; this also keeps the provider alive.
     container.listen(currentTrackMetadataProvider, (_, _) => _scheduleNowPlayingPush()).close,
@@ -618,8 +625,10 @@ Map<String, Object>? _watchFileAccess(Object? account) {
   };
 }
 
-// Server IDs survive local/public address changes.
+// Server IDs survive local/public address changes. None before Finamp's user helper exists (it does from Finamp's
+// start; the Dart tests run without it).
 String _account() {
+  if (!GetIt.instance.isRegistered<FinampUserHelper>()) return "";
   final user = GetIt.instance<FinampUserHelper>().currentUser;
   return user == null ? "" : "${user.id}@${user.serverId}";
 }

@@ -28,9 +28,16 @@ struct ContentView: View {
                 StatCycle.shared.appActive = phase == .active
                 WatchLog.fine("scene \(phase)")
                 if phase == .active { DownloadStore.shared.logStatus("on screen") }
-                if phase != .active { WatchLog.shared.flush() }
+                if phase != .active {
+                    WatchLog.shared.flush()
+                    // Before watchOS may suspend the app: the last change of the downloads is on disk.
+                    DownloadStore.flushIndex()
+                }
             }
-            .onChange(of: isLuminanceReduced) { _, dimmed in WatchLog.fine("dimmed \(dimmed)") }
+            .onChange(of: isLuminanceReduced, initial: true) { _, dimmed in
+                WatchLog.fine("dimmed \(dimmed)")
+                PhoneConnection.shared.noteDimmed(dimmed)
+            }
             .measuresTopInset()
             // Above the login screen too: an action started before a logout can still be waiting.
             .phoneActivityIndicator()

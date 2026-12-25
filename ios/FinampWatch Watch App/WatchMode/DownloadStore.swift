@@ -19,13 +19,14 @@ private enum LegacyDownloadAuthorization {
 // Tracks downloaded to the watch, with their covers and what the lists need to show them without the server. The
 // iPhone fetches each file and sends it over (`watchFile`, `WatchFileRelay`), so transfers go on while the watch app
 // is suspended or closed. The index (collections, their tracks in order, each track's item, states) is one JSON file,
-// rewritten whole on every change, so a kill mid-download leaves a consistent copy.
+// rewritten whole after every change (off the main actor, `IndexWriter`), so a kill mid-download leaves a consistent
+// copy.
 final class DownloadStore {
     static let shared = DownloadStore()
 
     // The cover's colours, ready to draw: playback tints (`color`, `primary`, `secondary`) and the menu palette
     // (`onPrimary`, `background`, `surface`, `onSurface`, absent only on older downloads).
-    struct CoverColors: Codable {
+    nonisolated struct CoverColors: Codable {
         var color, primary, secondary: Int
         var onPrimary, background, surface, onSurface: Int?
 
@@ -52,7 +53,7 @@ final class DownloadStore {
 
     // Short chips use the same string and integer fields in download pages, the index and now playing.
     @propertyWrapper
-    struct ShortFeatures: Codable {
+    nonisolated struct ShortFeatures: Codable {
         var wrappedValue: [[String: Any]]?
 
         init(wrappedValue: [[String: Any]]?) {
@@ -110,7 +111,7 @@ final class DownloadStore {
         item: JFItem, url: URL, ext: String, features: [String]?, shortFeatures: [[String: Any]]?
     )
 
-    private enum State: String, Codable {
+    nonisolated private enum State: String, Codable {
         case queued, running, done, failed
 
         // A state from a later version reads as queued, as a running transfer does after a relaunch (`init`): asked
@@ -119,7 +120,7 @@ final class DownloadStore {
             self = State(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .queued
         }
     }
-    private struct Collection: Codable {
+    nonisolated private struct Collection: Codable {
         var item: JFItem
         var trackIDs: [String]
         var playlistEntryIDs: [String?]?
@@ -132,16 +133,35 @@ final class DownloadStore {
         // that one's file, so the files can't say it. Older downloads lack it.
         var requestedExt: String?
     }
-    private struct Track: Codable {
+    nonisolated private struct Track: Codable {
         var item: JFItem
         var state: State
         var url: URL?
         var ext: String?
         var requireWifiForDownloads: Bool?
         var features: [String]?
-        @ShortFeatures var shortFeatures: [[String: Any]]?
+        // Kept as `ShortFeatures` itself, not through its wrapper (whose storage a nonisolated type can't hold under
+        // Swift 6): an index without the field reads as none, as before.
+        private var storedShortFeatures: ShortFeatures
+        var shortFeatures: [[String: Any]]? {
+            get { storedShortFeatures.wrappedValue }
+            set { storedShortFeatures.wrappedValue = newValue }
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case item, state, url, ext, requireWifiForDownloads, features, storedShortFeatures = "shortFeatures"
+        }
+
+        init(
+            item: JFItem, state: State, url: URL?, ext: String?, requireWifiForDownloads: Bool?, features: [String]?,
+            shortFeatures: [[String: Any]]?
+        ) {
+            (self.item, self.state, self.url, self.ext) = (item, state, url, ext)
+            (self.requireWifiForDownloads, self.features) = (requireWifiForDownloads, features)
+            storedShortFeatures = ShortFeatures(wrappedValue: shortFeatures)
+        }
     }
-    private struct Index: Codable {
+    nonisolated private struct Index: Codable {
         var order: [String] = []
         var collections: [String: Collection] = [:]
         var tracks: [String: Track] = [:]
@@ -217,6 +237,7 @@ final class DownloadStore {
         // read; one it can't open stops on an error screen (`main`, `FinampErrorApp`), and nothing is rebuilt from the
         // files. Their room comes back with Delete All Downloads, or a file is replaced when its track is downloaded
         // again (`keep`).
+        IndexWriter.shared.flush()
         if FileManager.default.fileExists(atPath: Self.indexFile.path) {
             do {
                 index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: Self.indexFile))
@@ -790,9 +811,10 @@ final class DownloadStore {
                 } catch PhoneError.phone(let message) {
                     // The iPhone refused it (another account, a request it can't read): final, as the scheduler takes
                     // a phone's own answer. "Finamp is still starting" (`PhoneError.starting`) is tried again below.
-                    self?.ended(description, ok: false, detail: message, retryable: false)
+                    self?.ended(description, ok: false, detail: message, retryable: false, url: url.absoluteString, account: account)
                 } catch {
-                    self?.ended(description, ok: false, detail: error.localizedDescription, retryable: true)
+                    self?.ended(description, ok: false, detail: error.localizedDescription, retryable: true, url: url.absoluteString,
+                               account: account)
                 }
             }
         }
@@ -887,30 +909,64 @@ final class DownloadStore {
 
     // From the iPhone: it couldn't fetch or send this file. `retry`: it can pass (the server busy, the link dropped),
     // so it is tried again silently; one that showed no progress for a minute, or a refusal, ends as failed.
-    func phoneFailed(_ description: String, detail: String, retry: Bool) {
-        ended(description, ok: false, detail: "iPhone: \(detail)", retryable: retry)
+    // `url` and `account`: what that transfer was asked with (none from an older iPhone app).
+    func phoneFailed(_ description: String, detail: String, retry: Bool, url: String? = nil, account: String? = nil) {
+        ended(description, ok: false, detail: "iPhone: \(detail)", retryable: retry, url: url, account: account)
     }
 
-    // A file the iPhone sent, moved into place before WatchConnectivity deletes it (it does once the delegate returns).
-    nonisolated static func keep(_ file: URL, as description: String) -> Int? {
+    // A file the iPhone sent, set aside under a name of its own before WatchConnectivity deletes it (it does once the
+    // delegate returns). It replaces the download's file only once `ended` accepts it, so a late or broken delivery
+    // never costs a good copy.
+    struct Received: Sendable {
+        let url: URL
+        let size: Int
+    }
+
+    nonisolated static func keep(_ file: URL, as description: String) -> Received? {
         guard let (kind, id, ext) = parse(description), let destination = Self.file(kind: kind, id: id, ext: ext) else { return nil }
+        // When it was set aside, in its name: a moved file keeps its original dates (`prepareFolder`).
+        let staged = destination.appendingPathExtension("incoming-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString)")
         let manager = FileManager.default
         do {
-            try? manager.removeItem(at: destination)
-            try manager.moveItem(at: file, to: destination)
-            try manager.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: destination.path)
-            return (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            try manager.moveItem(at: file, to: staged)
+            try manager.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: staged.path)
+            return Received(url: staged, size: (try? staged.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         } catch {
+            try? manager.removeItem(at: staged)
             return nil
         }
     }
 
     // After `keep`: the transfer done (a file that arrives after its download was given up still counts), or failed.
-    func phoneSent(_ description: String, size: Int?) {
-        if let size {
-            ended(description, ok: true, detail: "\(size / 1024) KB from the iPhone")
-        } else {
-            ended(description, ok: false, detail: String(localized: "The watch couldn't store the file; it may be full."), retryable: true)
+    // An empty file is a failed transfer, tried again.
+    func phoneSent(_ description: String, file: Received?, requested: String? = nil, account: String? = nil) {
+        guard let file else {
+            ended(description, ok: false, detail: String(localized: "The watch couldn't store the file; it may be full."), retryable: true, url: requested, account: account)
+            return
+        }
+        guard file.size > 0 else {
+            try? FileManager.default.removeItem(at: file.url)
+            ended(description, ok: false, detail: "an empty file from the iPhone", retryable: true, url: requested, account: account)
+            return
+        }
+        ended(description, ok: true, detail: "\(file.size / 1024) KB from the iPhone", received: file.url, url: requested,
+              account: account)
+    }
+
+    // The received file in place of the download's own.
+    nonisolated private static func install(_ received: URL, kind: String, id: String, ext: String?) -> Bool {
+        guard let destination = file(kind: kind, id: id, ext: ext) else { return false }
+        let manager = FileManager.default
+        do {
+            if manager.fileExists(atPath: destination.path) {
+                _ = try manager.replaceItemAt(destination, withItemAt: received)
+            } else {
+                try manager.moveItem(at: received, to: destination)
+            }
+            return true
+        } catch {
+            try? manager.removeItem(at: received)
+            return false
         }
     }
 
@@ -930,31 +986,66 @@ final class DownloadStore {
         WatchLog.info("downloads: \(reason)")
     }
 
-    // A transfer's end: its file already moved into place (`ok`) or discarded.
+    // A transfer's end: its file received (`ok`, set aside by `keep` and put in place here once accepted) or not.
     // `retryable`: a failure that can pass, tried again silently while `ConnectionPolicy.Download.retryAfter` lasts.
-    private func ended(_ description: String, ok: Bool, detail: String, retryable: Bool = false) {
+    // `url` and `account`: what the transfer was asked with, when known. Together they name the request: the same
+    // track asked again at another quality has another address, and asked by another account (the same server, the
+    // same address) another account.
+    private func ended(
+        _ description: String, ok: Bool, detail: String, retryable: Bool = false, received: URL? = nil, url: String? = nil,
+        account: String? = nil
+    ) {
+        // Whatever isn't put in place below is deleted.
+        var received = received
+        defer { if let received { try? FileManager.default.removeItem(at: received) } }
         guard let (kind, id, ext) = Self.parse(description) else { return }
         let key = "\(kind):\(id)"
         // Stopped by a logout: an unfinished download stays stopped, with no retry or "Download failed" after it.
         if index.stopped.contains(key) {
-            if ok { Self.removeFile(kind: kind, id: id, ext: ext) }
             WatchLog.info("downloads: a \(kind) stopped by the logout ended late (\(detail)); dropped")
             return
         }
         // Not this track's file now: it must neither finish nor fail the transfer that replaced it.
         if isEarlierFile(kind, id, ext) {
-            if ok { Self.removeFile(kind: kind, id: id, ext: ext) }
             WatchLog.info("downloads: an earlier transfer of a track, in another format, ended late (\(detail)); dropped")
+            return
+        }
+        // Asked for an account that no longer owns the downloads (a logout, then another account's download of the same
+        // file): neither finishes nor fails this one's.
+        if let account, let owner = WatchMode.shared.owner, owner != account {
+            WatchLog.info("downloads: a \(kind) asked for another account ended late (\(detail)); dropped")
+            return
+        }
+        // Asked with another address than the download's now: an earlier request's, which must neither finish nor fail
+        // the one that replaced it.
+        let current = kind == "track" ? index.tracks[id]?.url : index.coverURLs[id]
+        if let url, let current, current.absoluteString != url {
+            WatchLog.info("downloads: an earlier request for a \(kind) ended late (\(detail)); dropped")
+            return
+        }
+        // A finished cover keeps no address to compare (`coverURLs`), and asking for it again queues it first: a file for
+        // one that's done is a late or repeated delivery.
+        if ok, kind == "cover", index.covers[id] == .done {
+            WatchLog.info("downloads: a finished cover was delivered again (\(detail)); dropped")
             return
         }
         // A failure from an earlier attempt, arriving after a later one finished, leaves the finished file as it is.
         if !ok, kind == "track" ? index.tracks[id]?.state == .done : index.covers[id] == .done { return }
+        // Deleted while it ran: its file isn't wanted.
+        guard kind == "track" ? index.tracks[id] != nil : index.covers[id] != nil else { return }
+        var ok = ok, detail = detail, retryable = retryable
+        if ok, let file = received {
+            received = nil
+            if !Self.install(file, kind: kind, id: id, ext: ext) {
+                (ok, detail, retryable) = (false, String(localized: "The watch couldn't store the file; it may be full."), true)
+            }
+        }
         let attempt = retries[key, default: 0]
         let retry = !ok && retryable && attempt < ConnectionPolicy.Download.retryAfter.count
         let state: State = ok ? .done : retry ? .queued : .failed
-        if kind == "track", index.tracks[id] != nil {
+        if kind == "track" {
             index.tracks[id]?.state = state
-        } else if kind == "cover", index.covers[id] != nil {
+        } else {
             index.covers[id] = state
             // Done, or refused for good (an artist with no photo on the server): not asked again with every later
             // download; downloading its item again asks again.
@@ -962,10 +1053,6 @@ final class DownloadStore {
                 index.coverURLs[id] = nil
                 index.wifiOnlyCovers.remove(id)
             }
-        } else {
-            // Deleted while it ran: its file isn't wanted.
-            Self.removeFile(kind: kind, id: id, ext: ext)
-            return
         }
         heardAt[key] = nil
         let took = startedAt.removeValue(forKey: key).map { " after \(Int((ContinuousClock.now - $0).components.seconds)) s" } ?? ""
@@ -995,23 +1082,73 @@ final class DownloadStore {
         pump()
     }
 
+    // Written by `IndexWriter`, off the main actor: encoding a large index took ~30 ms on a Mac for 3,000 tracks, on
+    // every change. The newest snapshot is what's written; a burst of changes is written once.
     private func save() {
         revision.value &+= 1
-        do {
-            let data = try JSONEncoder().encode(index)
-            try data.write(to: Self.indexFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            toldFull = false
-        } catch {
-            let error = error as NSError
-            WatchLog.warning("downloads: the index couldn't be written (\(error.domain) \(error.code))")
-            // A full watch: the list of downloads can't be kept, so finished ones would be fetched again after the app
-            // restarts. Said once, until a save works again.
-            let full = (error.domain == NSCocoaErrorDomain && error.code == NSFileWriteOutOfSpaceError)
-                || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOSPC))
-            if full, !toldFull {
-                toldFull = true
-                PhoneMessage.shared.text = String(localized: "This watch is full. Remove some downloads to keep the ones that finished.")
+        IndexWriter.shared.write(IndexSnapshot(index: index), for: self)
+    }
+
+    // A copy of the index, never changed after it's taken. `@unchecked`: its short chips are plist values
+    // (`[String: Any]` of strings and numbers).
+    nonisolated private struct IndexSnapshot: @unchecked Sendable {
+        let index: Index
+    }
+
+    // Writes the newest snapshot, one write at a time, in the order taken. `flush` waits for the one on its way (a new
+    // store reads the index the last one wrote; the app leaving the screen keeps it).
+    nonisolated private final class IndexWriter: @unchecked Sendable {
+        static let shared = IndexWriter()
+        private let queue = DispatchQueue(label: "downloads.index", qos: .utility)
+        private let lock = NSLock()
+        private var waiting: (snapshot: IndexSnapshot, owner: DownloadStore)?
+
+        // `owner` hears how the write went.
+        func write(_ snapshot: IndexSnapshot, for owner: DownloadStore) {
+            lock.lock()
+            let scheduled = waiting != nil
+            waiting = (snapshot, owner)
+            lock.unlock()
+            guard !scheduled else { return }
+            queue.async { [self] in
+                lock.lock()
+                let next = waiting
+                waiting = nil
+                lock.unlock()
+                guard let next else { return }
+                let failure = Self.store(next.snapshot.index)
+                DispatchQueue.main.async { next.owner.written(failure) }
             }
+        }
+
+        func flush() { queue.sync {} }
+
+        private static func store(_ index: Index) -> NSError? {
+            do {
+                let data = try JSONEncoder().encode(index)
+                try data.write(to: DownloadStore.indexFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                return nil
+            } catch {
+                return error as NSError
+            }
+        }
+    }
+
+    nonisolated static func flushIndex() { IndexWriter.shared.flush() }
+
+    private func written(_ error: NSError?) {
+        guard let error else {
+            toldFull = false
+            return
+        }
+        WatchLog.warning("downloads: the index couldn't be written (\(error.domain) \(error.code))")
+        // A full watch: the list of downloads can't be kept, so finished ones would be fetched again after the app
+        // restarts. Said once, until a save works again.
+        let full = (error.domain == NSCocoaErrorDomain && error.code == NSFileWriteOutOfSpaceError)
+            || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOSPC))
+        if full, !toldFull {
+            toldFull = true
+            PhoneMessage.shared.text = String(localized: "This watch is full. Remove some downloads to keep the ones that finished.")
         }
     }
     private var toldFull = false
@@ -1054,6 +1191,17 @@ final class DownloadStore {
     nonisolated private static func prepareFolder() {
         let protection: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
         for sub in ["tracks", "covers"] {
+            // Files set aside by `keep` that an earlier run ended before accepting. Only old ones, by the time in their
+            // name: `keep` can set one aside before this store first starts (a delivery is what woke the app), and
+            // `ended` takes it a moment later.
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: sub).path)) ?? []
+            for name in names {
+                guard let range = name.range(of: ".incoming-") else { continue }
+                let setAside = name[range.upperBound...].split(separator: "-").first.flatMap { Double($0) } ?? 0
+                if setAside < Date().timeIntervalSince1970 - 3600 {
+                    try? FileManager.default.removeItem(at: folder.appending(path: "\(sub)/\(name)"))
+                }
+            }
             try? FileManager.default.createDirectory(at: folder.appending(path: sub), withIntermediateDirectories: true,
                                                      attributes: protection)
         }
@@ -1065,7 +1213,7 @@ final class DownloadStore {
 }
 
 // A missing key means the phone supplied no chips. An empty array means the user switched them off.
-extension KeyedDecodingContainer {
+nonisolated extension KeyedDecodingContainer {
     func decode(_ type: DownloadStore.ShortFeatures.Type, forKey key: Key) throws -> DownloadStore.ShortFeatures {
         try decodeIfPresent(type, forKey: key) ?? DownloadStore.ShortFeatures(wrappedValue: nil)
     }

@@ -15,12 +15,12 @@ final class QueueCache {
         didSet { refresh() }
     }
 
-    // The entries the phone says the queue has now (it pushes them with now playing), and its two sections' lengths:
-    // a change past the entries pushed (the first 30) shows in those.
+    // The entries the phone says the queue has now (it pushes them with now playing), its two sections' lengths, and
+    // its count of queue changes: a change past the entries pushed (the first 30) shows in the last.
     static var currentKey: [String] {
         let playing = NowPlayingStore.shared.nowPlaying
         return [String(AccountStore.shared.source), playing.queueEntryID, String(playing.queueNextUp),
-                String(playing.queueRest)] + playing.queueEntryIDs
+                String(playing.queueRest), String(playing.queueRevision)] + playing.queueEntryIDs
     }
 
     // The kept queue when it is still the phone's.

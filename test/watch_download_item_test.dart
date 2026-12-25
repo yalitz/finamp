@@ -320,6 +320,16 @@ void main() {
     );
 
     // The watch never holds the server's login: the iPhone adds the header itself when it fetches a file.
+    test('a server address with a user name, password or query downloads nothing to the watch', () {
+      bool safe(String public, [String local = '']) => WatchDownloadsToWatchTesting.watchSafeAddresses(public, local);
+      expect(safe('https://music.example.org/jellyfin'), isTrue);
+      expect(safe('https://music.example.org:8920', 'http://192.168.1.5:8096'), isTrue);
+      expect(safe('https://user:secret@music.example.org'), isFalse);
+      expect(safe('https://music.example.org/jellyfin?token=secret'), isFalse);
+      expect(safe('https://music.example.org/#fragment'), isFalse);
+      expect(safe('https://music.example.org', 'http://user@192.168.1.5:8096'), isFalse);
+    });
+
     test('a page carries no login', () async {
       final page = await pageAt(tracksOf(3), 0, null);
       expect(page.containsKey('authorization'), isFalse);

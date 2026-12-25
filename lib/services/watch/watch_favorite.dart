@@ -7,6 +7,7 @@ part of '../watch_helper.dart';
 final _favoriteFeature = _WatchFeature(
   requests: {'favorite': (arguments) => _setFavorite(arguments['id'] as String, arguments['favorite'] as bool)},
   follow: (_) {
+    _keepFavoritesOf(_account());
     _pushFavorites();
     return [
       () {
@@ -54,8 +55,16 @@ void _watchFavorite(BaseItemDto item) {
   );
 }
 
-// The favourites Finamp changed lately, by item id, the newest last: what the rows sent before may say otherwise.
+// The favourites Finamp changed lately, by item id, the newest last: what the rows sent before may say otherwise. Of
+// the account they were changed in: another account's start without them, pushed or not (`_favoriteChanged`, `follow`).
 final Map<String, bool> _changedFavorites = {};
+String? _changedFavoritesAccount;
+
+void _keepFavoritesOf(String account) {
+  if (_changedFavoritesAccount == account) return;
+  _changedFavorites.clear();
+  _changedFavoritesAccount = account;
+}
 
 // Enough for every item a watch session shows; the oldest change goes first.
 const _favoritesKept = 200;
@@ -64,6 +73,7 @@ void _favoriteChanged(ProviderBase<Object?> provider, Object? previous, Object? 
   if (provider is! IsFavoriteProvider || value is! bool || value == previous) return;
   final id = provider.item?.id.raw;
   if (id == null) return;
+  _keepFavoritesOf(_account());
   _changedFavorites.remove(id);
   _changedFavorites[id] = value;
   while (_changedFavorites.length > _favoritesKept) {

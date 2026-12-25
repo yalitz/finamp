@@ -76,7 +76,7 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
         WCSession.default.delegate = self
         WCSession.default.activate()
         // The iPhone's system volume, for the watch's crown when it sets the device's volume (`DeviceVolume` on the
-        // watch): read only; the watch's own volume control sets it.
+        // watch): observed here; set only by `setSystemVolume` (`SystemVolume`), when the watch asks.
         systemVolume = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { [weak self] session, _ in
             let volume = Double(session.outputVolume)
             DispatchQueue.main.async {
@@ -421,6 +421,14 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
             let removed = !paired || (wasInstalled && !installed)
             log("fine", "watch state: paired \(paired), app installed \(installed)")
             wasInstalled = installed
+            // Finamp stops sending now playing once the watch app is gone (`watch_helper.dart`): the last one kept here
+            // would otherwise stay "playing" for good, and the pause for a call (`CallPause`) acts on it; a pause it
+            // asked for is forgotten too, so the call's end plays nothing.
+            if removed {
+                context["nowPlaying"] = nil
+                waitingLive["nowPlaying"] = nil
+                callPause.reset()
+            }
             if paired, !context.isEmpty { try? session.updateApplicationContext(context) }
             if installed || removed {
                 watchChannel?.invokeMethod("watchState", arguments: ["available": installed])
@@ -529,7 +537,7 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
                         replyHandler(["error": self.text("watchFileOutsideServer", "This file isn't on the server Finamp is signed in to. Download it again."), "code": "refused"])
                         return
                     }
-                    watchFiles.start(description, url: url, authorization: authorization, wifiOnly: wifiOnly)
+                    watchFiles.start(description, url: url, account: account, authorization: authorization, wifiOnly: wifiOnly)
                     replyHandler(["result": "started"])
                 }
             }
@@ -599,6 +607,10 @@ private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
     private struct Job {
         // The address asked for, when known: the same name asked with another one is another file.
         var url: URL?
+        // The account it was asked for: sent with the file and with a failure, so the watch drops one of an account
+        // that's no longer its downloads' owner (`DownloadStore.ended`). A `let` with no default, so every job must be
+        // given one (none only for a transfer adopted from an older version).
+        let account: String?
         var fetch: URLSessionDownloadTask?
         var transfer: WCSessionFileTransfer?
         var file: URL?
@@ -638,7 +650,7 @@ private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
     }
 
     // Main queue. A file already on its way isn't fetched twice (the watch asks again after a dropped answer).
-    func start(_ description: String, url: URL, authorization: String, wifiOnly: Bool) {
+    func start(_ description: String, url: URL, account: String, authorization: String, wifiOnly: Bool) {
         if let existing = jobs[description] {
             // The same file, or an adopted transfer with no source address: it is already on its way.
             guard let source = existing.url, source != url else { return }
@@ -654,7 +666,7 @@ private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
         request.allowsCellularAccess = !wifiOnly
         let task = session.downloadTask(with: request)
         task.taskDescription = description
-        jobs[description] = Job(url: url, fetch: task)
+        jobs[description] = Job(url: url, account: account, fetch: task)
         task.resume()
         startTimer()
         holdBackgroundTime()
@@ -709,6 +721,7 @@ private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
         jobs[description]?.heard = Date()
         var metadata: [String: Any] = ["watchFile": description]
         if let url = jobs[description]?.url { metadata["url"] = url.absoluteString }
+        if let account = jobs[description]?.account { metadata["account"] = account }
         jobs[description]?.transfer = WCSession.default.transferFile(file, metadata: metadata)
         tellProgress(description)
         watchBridge.log(Self.kind(description) == "track" ? "info" : "fine",
@@ -733,7 +746,8 @@ private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
         for transfer in transfers {
             guard let description = transfer.file.metadata?["watchFile"] as? String, jobs[description] == nil else { continue }
             let url = (transfer.file.metadata?["url"] as? String).flatMap { URL(string: $0) }
-            jobs[description] = Job(url: url, transfer: transfer, file: transfer.file.fileURL,
+            jobs[description] = Job(url: url, account: transfer.file.metadata?["account"] as? String,
+                                    transfer: transfer, file: transfer.file.fileURL,
                                     sent: transfer.progress.completedUnitCount)
             tellProgress(description)
         }
@@ -859,7 +873,11 @@ private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
         guard let job = jobs.removeValue(forKey: description) else { return }
         if let file = job.file { try? FileManager.default.removeItem(at: file) }
         watchBridge.log("warning", "watch download: a \(Self.kind(description)) failed (\(detail))")
-        WCSession.default.transferUserInfo(["watchFile": description, "failed": detail, "retry": retryable && !stalled])
+        // The address it was asked with names the request (`DownloadStore.ended` on the watch).
+        var info: [String: Any] = ["watchFile": description, "failed": detail, "retry": retryable && !stalled]
+        if let url = job.url { info["url"] = url.absoluteString }
+        if let account = job.account { info["account"] = account }
+        WCSession.default.transferUserInfo(info)
         stopTimerIfIdle()
     }
 }
@@ -986,6 +1004,10 @@ struct CallPause {
     static let pauseLandsWithin: TimeInterval = 3
     // iOS handed the audio back 0.2-0.3 s after the call was taken; Finamp's update follows within 150 ms.
     static let resumeWindow: TimeInterval = 5
+
+    // Forgets every call and pause: with the watch app gone, a pause asked for earlier isn't followed by a play, and
+    // Finamp behaves as it does without the watch app.
+    mutating func reset() { self = CallPause() }
 
     // `canAsk`: the watch is paired and its session active (a pause is only asked then).
     mutating func callChanged(

@@ -452,5 +452,3 @@ struct PlayingBars: View {
         return 7.5625 * t * t + 0.984375
     }
 }
-
-

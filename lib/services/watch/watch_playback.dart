@@ -156,6 +156,7 @@ Map<String, Object> _nowPlaying() {
     'queueRest': GetIt.instance<QueueService>().getQueue().queue.length,
     'upNext': _upNextCovers(),
     'queueEntryIds': [for (final track in _queueWindow()) track.id],
+    'queueRevision': _queueRevision,
     'coverMenu': ?_coverMenuColors(item),
     'watchPress': ?_watchPressSettled,
     ..._featuresNowPlaying(current),

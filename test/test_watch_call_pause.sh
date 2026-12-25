@@ -71,6 +71,14 @@ _ = p.nowPlayingChanged(isPlaying: false, canAsk: true, now: at(0.4))
 expect(p.callChanged(a, ended: true, connected: true, isPlaying: false, canAsk: true, now: at(30)), nil, "one call still on")
 expect(p.callChanged(b, ended: true, connected: true, isPlaying: false, canAsk: true, now: at(60)), .playAfterCall, "the last ends")
 
+// The watch app removed during a call it paused: the call's end plays nothing (Finamp as without the watch app).
+p = CallPause()
+_ = p.callChanged(a, ended: false, connected: true, isPlaying: false, canAsk: true, now: at(0))
+expect(p.nowPlayingChanged(isPlaying: true, canAsk: true, now: at(0.3)), .pause, "paused")
+_ = p.nowPlayingChanged(isPlaying: false, canAsk: true, now: at(0.4))
+p.reset()
+expect(p.callChanged(a, ended: true, connected: true, isPlaying: false, canAsk: false, now: at(60)), nil, "removed: no play")
+
 // Never asked without a paired, active watch; a call never connected ends with nothing.
 p = CallPause()
 expect(p.callChanged(a, ended: false, connected: true, isPlaying: true, canAsk: false, now: at(0)), nil, "no watch: no pause")

@@ -160,6 +160,10 @@ Future<Map<String, Object?>> _watchDownload(Map<String, dynamic> arguments) asyn
   if (settings.isOffline) {
     throw PlatformException(code: "offline", message: GlobalSnackbar.requireL10n.notAvailableInOfflineMode);
   }
+  final user = GetIt.instance<FinampUserHelper>().currentUser;
+  if (user != null && !_watchSafeAddresses(user.publicAddress, user.localAddress)) {
+    throw PlatformException(code: "address", message: GlobalSnackbar.requireL10n.watchDownloadAddress);
+  }
   final api = GetIt.instance<JellyfinApiHelper>();
   final offset = arguments['offset'] as int;
   // A displaced page must never silently restart with another download's quality.
@@ -395,7 +399,21 @@ Future<Map<String, Object?>> _watchDownloadPage(
 }
 
 // Its parts the tests reach.
+// Finamp builds every file's address from the server's (`JellyfinApiHelper.getTrackDownloadUrl`, `getImageUrl`), user
+// name, password and query included. A page carries those addresses to the watch, which keeps them with its downloads,
+// so a server address with any of them can't download to the watch (the iPhone's fetch refuses them anyway,
+// `WatchFileAccess` in WatchBridge.swift).
+bool _watchSafeAddresses(String publicAddress, String localAddress) => [publicAddress, localAddress].every((address) {
+  if (address.isEmpty) return true;
+  final uri = Uri.tryParse(address);
+  return uri != null && uri.userInfo.isEmpty && !uri.hasQuery && !uri.hasFragment;
+});
+
 abstract final class WatchDownloadsToWatchTesting {
+  @visibleForTesting
+  static bool watchSafeAddresses(String publicAddress, String localAddress) =>
+      _watchSafeAddresses(publicAddress, localAddress);
+
   @visibleForTesting
   static Map<String, Object> watchDownloadItem(BaseItemDto item) => _watchDownloadItem(item);
 

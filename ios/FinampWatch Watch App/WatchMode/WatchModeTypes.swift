@@ -25,7 +25,7 @@ struct WatchModeConfig: Codable, Equatable {
 }
 
 // The item metadata kept with a download.
-struct JFItem: Codable, Equatable, Identifiable {
+nonisolated struct JFItem: Codable, Equatable, Identifiable {
     struct Named: Codable, Equatable {
         var id: String
         var name: String?

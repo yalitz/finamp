@@ -2,12 +2,19 @@ name: Watch tests
 
 # The Apple Watch app's tests: the phone side's Dart tests (`test/watch_*_test.dart`, which also check that the Swift,
 # the Dart and the protocol document list the same requests), the watch's citations of Finamp's code (each cited
-# file and name still exists), and the watch's cover store and request scheduler, run as Swift scripts.
+# file and name still exists), and Swift scripts for the watch's cover store, request scheduler and downloads index
+# and the iPhone's address check and call pause.
 on:
   pull_request:
     paths:
       - 'ios/FinampWatch Watch App/**'
+      - 'ios/FinampWatch Complication/**'
+      - 'ios/FinampWatch*'
       - 'ios/Runner/WatchBridge.swift'
+      - 'ios/Runner/AppDelegate.swift'
+      - 'ios/Runner.xcodeproj/**'
+      - 'lib/main.dart'
+      - 'lib/l10n/app_en.arb'
       - 'lib/services/watch_helper.dart'
       - 'lib/services/watch/**'
       - 'lib/services/watch_protocol.md'
@@ -17,7 +24,6 @@ on:
       - '.github/workflows/watch-tests.yml'
       - 'pubspec.yaml'
       - 'pubspec.lock'
-      - 'ios/FinampWatch*.xcconfig'
 
 jobs:
   watch-dart-tests:

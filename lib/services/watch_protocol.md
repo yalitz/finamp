@@ -400,12 +400,13 @@ row says so in place of its size). With `onWatch` the watch answers it from its 
 **Now playing:** `{hasTrack, id, queueEntryId, title, artist, artworkKey, blurHash, artists, features, duration,
 position, updatedAt, speed, playing, advancing, loop, shuffled, radio, radioMode, radioAvailable, queueNextUp,
 queueRest, queueSource, queueSourceId?, queueSourceType?, queueIndex, queueCount, queueRemaining, favorite, upNext,
-queueEntryIds, previousEntryIds,
+queueEntryIds, queueRevision, previousEntryIds,
 coverMenu?, shortFeatures, fadeIn, fadeOut, fade?, watchPress?, phoneSession, rev}`; `features` holds
 the player's feature chips as Finamp's player shows them (the user's chip settings, in their order; `E` for explicit,
 empty with chips turned off); `upNext` holds the next two tracks' `{id, artworkKey, blurHash?, coverMenu?}` so the
 watch can load their covers ahead; `queueEntryIds` the queue entries the `queue` request lists, so the queue sheet
-reloads when they change; `previousEntryIds` the previous tracks' entries the `previousTracks` request lists, so an
+reloads when they change, and `queueRevision` counts Finamp's queue changes, so it also reloads after a change past
+those entries; `previousEntryIds` the previous tracks' entries the `previousTracks` request lists, so an
 open Previous Tracks reloads when they change (Watch Mode sends none).
 The watch counts `position` on from `updatedAt` only while `advancing` (playing and not
 loading or buffering), so its time stops with the phone's when a track can't load; `playing` still sets the play/pause

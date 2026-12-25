@@ -254,4 +254,3 @@ struct ItemColors: Equatable {
         fromHash = !(reply["final"] as? Bool ?? false)
     }
 }
-

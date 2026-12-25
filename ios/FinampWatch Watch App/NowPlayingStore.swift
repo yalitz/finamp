@@ -65,8 +65,10 @@ struct NowPlaying: Equatable {
     var raw: NSDictionary = [:]
     var favorite = false
     var upNext: [LibraryItem] = []
-    // The queue entries the queue sheet lists, in order: it reloads when they change.
+    // The queue entries the queue sheet lists, in order: it reloads when they change, or when the queue changed past them
+    // (`queueRevision`, Finamp's queue changes counted).
     var queueEntryIDs: [String] = []
+    var queueRevision = 0
     // The cover's colours (`PlayingTrack.palette`).
     var coverColor: Color? { playingTrack.palette.map { Color(argb: $0.primary) } }
     var coverPrimary: Int? { playingTrack.coverPrimary }
@@ -402,6 +404,7 @@ final class NowPlayingStore {
                 return item
             },
             queueEntryIDs: state["queueEntryIds"] as? [String] ?? [],
+            queueRevision: state["queueRevision"] as? Int ?? 0,
             shortChips: short.compactMap { ShortChip($0) },
             fadeIn: state["fadeIn"] as? Double ?? 0,
             fadeOut: state["fadeOut"] as? Double ?? 0,

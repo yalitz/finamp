@@ -24,7 +24,8 @@ final class AccountStore {
 final class WatchMode {
     static let shared = WatchMode()
     var isOn = false
-    func rememberOwner(_ account: String) {}
+    var owner: String?
+    func rememberOwner(_ account: String) { if owner == nil { owner = account } }
 }
 enum PhoneError: Error, Equatable {
     case phone(String)
@@ -57,8 +58,8 @@ private enum LegacyDownloadAuthorization {
 let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 SWIFT
 sed -n '/^nonisolated enum ShortChip:/,/^}/p' "$watch/NowPlayingStore.swift"
-sed -n '/^struct JFItem:/,/^}/p' "$watch/WatchMode/WatchModeTypes.swift"
-sed -n '/^final class DownloadStore {/,/^}/p; /^extension KeyedDecodingContainer {/,/^}/p' "$watch/WatchMode/DownloadStore.swift" |
+sed -n '/^nonisolated struct JFItem:/,/^}/p' "$watch/WatchMode/WatchModeTypes.swift"
+sed -n '/^final class DownloadStore {/,/^}/p; /^nonisolated extension KeyedDecodingContainer {/,/^}/p' "$watch/WatchMode/DownloadStore.swift" |
     sed -e 's/= URL.applicationSupportDirectory.appending(path: "Downloads"/= scratch.appending(path: "Downloads"/' \
         -e 's/^    private init() {/    init() {/'
 cat <<'SWIFT'
@@ -138,7 +139,7 @@ do {
 precondition(!full.isDownloaded(album) && filesKept())
 
 // 5. A transfer's end writes the index once, before the next transfer starts: a relaunch reads the finished track as
-//    done and every other one as queued (the one just started too, as `init` turns running back to queued), so nothing
+//    done and every unfinished one as queued (the one just started too, as `init` turns running back to queued), so nothing
 //    that finished is fetched again and nothing that started is lost.
 func status(_ store: DownloadStore) -> String? {
     WatchLog.fines = []
@@ -151,17 +152,80 @@ try busy.download(JFItem(id: album, type: "MusicAlbum"),
                   tracks: six.map { (JFItem(id: $0), URL(string: "https://server/\($0)")!, "aac", nil, nil) },
                   covers: [:], colors: [:], transcoded: false, requireWifiForDownloads: true)
 precondition(status(busy) == "downloads (test): tracks 1 queued, 5 running; covers ")
-try Data([6]).write(to: folder.appending(path: "tracks/\(six[0]).aac"))
-busy.phoneSent("track:\(six[0]):aac", size: 1)
+// A delivery goes through `keep`, as from WatchConnectivity: set aside, then put in place once accepted.
+func deliver(_ store: DownloadStore, _ description: String, _ bytes: [UInt8], requested: String? = nil,
+             account: String? = nil) {
+    let sent = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try! Data(bytes).write(to: sent)
+    store.phoneSent(description, file: DownloadStore.keep(sent, as: description), requested: requested, account: account)
+}
+let firstFile = folder.appending(path: "tracks/\(six[0]).aac")
+deliver(busy, "track:\(six[0]):aac", [6])
 precondition(status(busy) == "downloads (test): tracks 1 done, 5 running; covers ")
+precondition((try? Data(contentsOf: firstFile)) == Data([6]))
+// An empty delivery is a failure, never done (failed here, as this stand-in policy allows no retries).
+deliver(busy, "track:\(six[1]):aac", [])
+precondition(status(busy) == "downloads (test): tracks 1 done, 1 failed, 4 running; covers ")
+precondition(!FileManager.default.fileExists(atPath: folder.appending(path: "tracks/\(six[1]).aac").path))
+// A late empty delivery for a finished track leaves its file as it is; nothing set aside is left behind.
+deliver(busy, "track:\(six[0]):aac", [])
+precondition((try? Data(contentsOf: firstFile)) == Data([6]))
+// A file from an earlier request (another address: the track asked again at another quality) neither finishes nor
+// fails the one asked now; the iPhone's address for it does.
+deliver(busy, "track:\(six[2]):aac", [7], requested: "https://server/earlier")
+busy.phoneFailed("track:\(six[2]):aac", detail: "gone", retry: false, url: "https://server/earlier")
+precondition(status(busy) == "downloads (test): tracks 1 done, 1 failed, 4 running; covers ")
+precondition(!FileManager.default.fileExists(atPath: folder.appending(path: "tracks/\(six[2]).aac").path))
+precondition(try! FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "tracks").path)
+    .allSatisfy { !$0.contains("incoming-") })
+// A failure without a file, from an earlier request, changes nothing either.
+busy.phoneSent("track:\(six[3]):aac", file: nil, requested: "https://server/earlier")
+precondition(status(busy) == "downloads (test): tracks 1 done, 1 failed, 4 running; covers ")
 let relaunched = DownloadStore()
-precondition(status(relaunched) == "downloads (test): tracks 1 done, 5 queued; covers ")
+precondition(status(relaunched) == "downloads (test): tracks 1 done, 1 failed, 4 queued; covers ")
 precondition(relaunched.fileURL(forTrack: six[0]) != nil && relaunched.tracks(of: album).map(\.id) == [six[0]])
 
 // 6. The collections, worked out once per change of the index: the same list while nothing changed, a new one after.
 precondition(relaunched.collections().map(\.id) == [album] && relaunched.collections().map(\.id) == [album])
 relaunched.delete(album)
 precondition(relaunched.collections().isEmpty && relaunched.stats()["total"] as? Int == 0)
+
+// 7. A finished cover keeps its file: a late or repeated delivery of it is dropped.
+let pictured = open("{}")
+try FileManager.default.removeItem(at: coverFile)
+try pictured.download(JFItem(id: album, type: "MusicAlbum", imageTags: ["Primary": "tag"]),
+                      tracks: [(JFItem(id: other), URL(string: "https://server/\(other)")!, "aac", nil, nil)],
+                      covers: [album: URL(string: "https://server/cover")!], colors: [:], transcoded: false,
+                      requireWifiForDownloads: true)
+let albumCover = folder.appending(path: "covers/\(album)")
+deliver(pictured, "cover:\(album)", [1], requested: "https://server/cover")
+precondition((try? Data(contentsOf: albumCover)) == Data([1]))
+deliver(pictured, "cover:\(album)", [2], requested: "https://server/older")
+precondition((try? Data(contentsOf: albumCover)) == Data([1]))
+
+// 8. A file set aside by an earlier run and never accepted goes at the next start; one just set aside stays, however
+//    old the file the iPhone sent (moving a file keeps its dates).
+let stale = folder.appending(path: "tracks/\(six[5]).aac.incoming-\(Int(Date().timeIntervalSince1970) - 7200)-x")
+try Data([9]).write(to: stale)
+let oldSent = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+try Data([9]).write(to: oldSent)
+try FileManager.default.setAttributes([.creationDate: Date(timeIntervalSinceNow: -7200),
+                                       .modificationDate: Date(timeIntervalSinceNow: -7200)], ofItemAtPath: oldSent.path)
+let justKept = DownloadStore.keep(oldSent, as: "track:\(six[5]):aac")!
+_ = DownloadStore()
+precondition(!FileManager.default.fileExists(atPath: stale.path) && FileManager.default.fileExists(atPath: justKept.url.path))
+
+// 9. A logout, then another account's download of the same track from the same server (the same address): the first
+//    account's late failure or file neither fails nor finishes the second's.
+let first = open("{}")
+try first.download(JFItem(id: album, type: "MusicAlbum"),
+                   tracks: [(JFItem(id: other), URL(string: "https://server/\(other)")!, "aac", nil, nil)],
+                   covers: [:], colors: [:], transcoded: false, requireWifiForDownloads: true)
+WatchMode.shared.owner = "second"
+first.phoneFailed("track:\(other):aac", detail: "gone", retry: false, url: "https://server/\(other)", account: "account")
+deliver(first, "track:\(other):aac", [3], requested: "https://server/\(other)", account: "account")
+precondition(status(first)?.contains("1 done") == false && status(first)?.contains("failed") == false)
+WatchMode.shared.owner = nil
 
 print("DownloadStore passed")
 SWIFT
