@@ -2,6 +2,7 @@ import AVKit
 import CallKit
 import Flutter
 import ImageIO
+import MediaPlayer
 import UIKit
 import WatchConnectivity
 
@@ -21,18 +22,20 @@ extension AppDelegate {
             // Relay only state updates; queries such as watchState must be answered here.
             switch call.method {
             case "nowPlaying" where call.arguments is [String: Any],
-                 "accent" where call.arguments is [String: Any],
                  "account" where call.arguments is String,
-                 "transcoding" where call.arguments is Bool,
                  "offline" where call.arguments is Bool,
-                 "preferFavorites" where call.arguments is Bool,
-                 "highContrast" where call.arguments is Bool,
-                 "allowSeeking" where call.arguments is Bool,
+                 "listOptions" where call.arguments is [String: Any],
                  "volume" where call.arguments is Double,
                  "airPlay" where call.arguments is Bool,
-                 "favoriteStates" where call.arguments is [String: Any],
-                 "outputRoute" where call.arguments is [String: Any]:
+                 "coverColors" where call.arguments is [String: Any],
+                 "favorites" where call.arguments is [String: Any],
+                 "outputRoute" where call.arguments is [String: Any],
+                 "accent" where call.arguments is [String: Any]:
                 watchBridge.push(key: call.method, value: call.arguments!)
+                result(nil)
+            // Not a push: Finamp's translations of the bridge's own texts (`watch_texts.dart`), kept here.
+            case "watchTexts":
+                if let texts = call.arguments as? [String: String] { watchBridge.texts = texts }
                 result(nil)
             case "watchState":
                 result(watchBridge.isWatchAppAvailable)
@@ -45,10 +48,49 @@ extension AppDelegate {
 }
 
 private final class WatchBridge: NSObject, WCSessionDelegate {
+    // The names of this bridge's own calls into Finamp, and Finamp's into it, which the watch may never send: the
+    // watch's state comes from WatchConnectivity and its log lines through `transferUserInfo`, and `watchFileAccess`
+    // answers with the server's login header, which must never reach the watch. A message naming one could stop the
+    // pushes, write to Finamp's log or read the header. Kept complete by `test/watch_protocol_test.dart`.
+    static let ownCalls: Set<String> = ["watchState", "watchLog", "watchTexts", "watchFileAccess"]
+
+    // Finamp's translations, sent by Flutter. Read and replaced on the main queue.
+    var texts: [String: String] = [:]
+
+    func text(_ key: String, _ fallback: String, values: [String: String] = [:]) -> String {
+        var text = texts[key] ?? fallback
+        for (key, value) in values { text = text.replacingOccurrences(of: "{\(key)}", with: value) }
+        return text
+    }
+
+    // WatchConnectivity receives requests off the main queue.
+    private func replyError(_ key: String, _ fallback: String, code: String,
+                            reply: @escaping ([String: Any]) -> Void) {
+        DispatchQueue.main.async {
+            reply(["error": self.text(key, fallback), "code": code])
+        }
+    }
+
     func activate() {
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
+        // The iPhone's system volume, for the watch's crown when it sets the device's volume (`DeviceVolume` on the
+        // watch): read only; the watch's own volume control sets it.
+        systemVolume = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { [weak self] session, _ in
+            let volume = Double(session.outputVolume)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                // Sent only with Finamp's watch app installed: it changes with every press of the buttons, and an iPhone
+                // whose watch doesn't have the app sends the watch nothing. Kept for a watch app installed later.
+                guard self.isWatchAppAvailable else {
+                    self.context["systemVolume"] = volume
+                    return
+                }
+                self.log("fine", "system volume \(Int((volume * 100).rounded()))%")
+                self.push(key: "systemVolume", value: volume)
+            }
+        }
         // For the log: iOS limits what Finamp may do in the background, so the watch's lines need to say where it was.
         for (name, text) in [
             (UIApplication.didEnterBackgroundNotification, "Finamp went to the background"),
@@ -69,63 +111,78 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
         }
     }
 
-    // Phone calls: that one rings, connects and ends (CallKit's observer tells nothing else, no number or name). On
-    // 26 Nov 2026 the watch stopped getting answers right after calls, so they are logged.
+    // Phone calls: that one rings, connects and ends (CallKit's observer tells nothing else, no number or name). The
+    // watch has stopped getting answers right after calls, so they are logged.
     //
     // And music during a call: iOS pauses Finamp when a call rings and lets it play again when the call is declined or
     // over. But when the call is taken on another device (the watch), iOS hands the audio back at once and the music
-    // plays through the conversation (26 Nov 2026: taken on the watch 21:12:19.06, playing again 21:12:19.3; Apple's
-    // Music app does the same). So: playback that begins within `resumeWindow` of a call connecting is paused, and
-    // played again when the last call ends, unless the user changed it meanwhile. Later than that, music started
-    // during a call is the user's own choice.
+    // plays through the conversation (playing again a quarter of a second after the call is taken; Apple's Music app
+    // does the same). `CallPause` (below) decides when to pause and play again. Only with Finamp's watch app installed:
+    // the pause needs Finamp's now playing, which Finamp sends this bridge only then (`_startPushing`,
+    // watch_helper.dart); without it Finamp behaves as it always has.
     private let callObserver = CXCallObserver()
-    private var connectedCalls: Set<UUID> = []
-    private var callConnectedAt: Date?
-    private var pausedForCall = false
-    // iOS handed the audio back 0.2-0.3 s after the call was taken; Finamp's update follows within 150 ms.
-    private static let resumeWindow: TimeInterval = 5
+    private var systemVolume: NSKeyValueObservation?
+    private var callPause = CallPause()
 
     private var isPlaying: Bool { (context["nowPlaying"] as? [String: Any])?["playing"] as? Bool == true }
 
-    fileprivate func callChanged(_ call: CXCall) {
-        if call.hasEnded {
-            guard connectedCalls.remove(call.uuid) != nil, connectedCalls.isEmpty else { return }
-            callConnectedAt = nil
-            guard pausedForCall else { return }
-            pausedForCall = false
-            guard !isPlaying else { return }
-            log("info", "the call is over: playing again")
-            watchChannel?.invokeMethod("control", arguments: ["action": "play"])
-        } else if call.hasConnected, connectedCalls.insert(call.uuid).inserted {
-            if callConnectedAt == nil { callConnectedAt = Date() }
-            pauseForCall()
-        }
+    private var canAskPause: Bool {
+        let session = WCSession.default
+        return session.activationState == .activated && session.isPaired
     }
 
+    fileprivate func callChanged(_ call: CXCall) {
+        let command = callPause.callChanged(
+            call.uuid, ended: call.hasEnded, connected: call.hasConnected,
+            isPlaying: isPlaying, canAsk: canAskPause, now: Date()
+        )
+        send(command)
+    }
+
+    // On every now-playing update from Finamp.
     private func pauseForCall() {
-        guard !pausedForCall, isPlaying, let since = callConnectedAt,
-              Date().timeIntervalSince(since) < Self.resumeWindow else { return }
-        pausedForCall = true
-        log("info", "music playing during a phone call taken on another device: paused until it ends")
-        watchChannel?.invokeMethod("control", arguments: ["action": "pause"])
+        send(callPause.nowPlayingChanged(isPlaying: isPlaying, canAsk: canAskPause, now: Date()))
+    }
+
+    private func send(_ command: CallPause.Command?) {
+        guard let command else { return }
+        switch command {
+        case .pause: log("info", "music playing during a phone call taken on another device: paused until it ends")
+        case .playAfterCall: log("info", "the call is over: playing again")
+        case .playAfterEarlyEnd: log("info", "the call was over before the pause: playing again")
+        }
+        watchChannel?.invokeMethod("control", arguments: ["action": command == .pause ? "pause" : "play"])
     }
 
     // updateApplicationContext replaces entire context; keep all keys.
     private var context: [String: Any] = [:]
+    // The account the watch's file transfers belong to (`watchFile`).
+    private static let watchFilesAccountKey = "watchFilesAccount"
 
     func push(key: String, value: Any) {
         guard WCSession.isSupported() else { return }
-        // Clear playback on account change.
+        // Another account: its playing track is never shown under the one before it.
         if key == "account", context["account"] as? String != value as? String {
             context["nowPlaying"] = nil
             waitingLive["nowPlaying"] = nil
         }
+        // Its downloads for the watch too, fetched with the account's own authorization: against the account that
+        // started them, kept across launches (every launch starts with no context, so its first push isn't a change).
+        if key == "account", let account = value as? String {
+            if UserDefaults.standard.string(forKey: Self.watchFilesAccountKey) != account { watchFiles.cancelAll() }
+            UserDefaults.standard.set(account, forKey: Self.watchFilesAccountKey)
+        }
+        // Context and live messages travel independently. Each library value keeps its own phone time
+        // so an old snapshot cannot undo a newer change or switch the watch back to an earlier account.
+        let dated = ["account", "offline", "listOptions", "favorites"].contains(key)
+        if dated { context[key + "At"] = Date().timeIntervalSince1970 }
         context[key] = value
         if key == "nowPlaying" { pauseForCall() }
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired else { return }
         sendContext(now: false)
         if session.isReachable {
+            if dated { waitingLive[key + "At"] = context[key + "At"] }
             waitingLive[key] = value
             sendWaitingLive()
         }
@@ -133,10 +190,9 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
 
     // The shared state (application context) backs up the live updates: it reaches the watch app whatever happens to
     // a live update, and is what a watch app starting up reads first. Sending it with every live update doubled the
-    // phone's traffic (27 Nov 2026: 310 live updates and 337 contexts in six hours), so while the watch is in reach it
-    // goes at most every `contextEvery` with the latest values, and at once when the watch is out of reach, when a live
-    // update fails, when the watch goes out of reach with a newer one unsent, and before Finamp is suspended or closed
-    // (yalit, 27 Nov 2026: "send to the shared every few seconds").
+    // phone's traffic, so while the watch is in reach it goes at most every `contextEvery` with the latest values, and
+    // at once when the watch is out of reach, when a live update fails, when the watch goes out of reach with a newer
+    // one unsent, and before Finamp is suspended or closed.
     private static let contextEvery: TimeInterval = 3
     private var contextDue = false
     private var contextTimerSet = false
@@ -161,19 +217,30 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
 
     // Live updates go out one at a time: each is confirmed by the watch (an empty reply) before the next is sent, and
     // values that change meanwhile wait and go together, the newest of each. So never more than one live update is
-    // undelivered. On 26 Nov 2026 a Finamp that started while the iPhone was holding its traffic sent ten separate
-    // updates within 1.4 s; none was delivered, WatchConnectivity stopped accepting messages from that process, and
-    // every answer to the watch stayed behind them until Finamp was restarted. The application context above carries
-    // the same values whatever happens to a live update, so one that fails is not sent again.
+    // undelivered: several unconfirmed messages at once can make WatchConnectivity stop accepting messages from the
+    // process, holding every answer to the watch behind them until Finamp restarts. The application context above
+    // carries the same values whatever happens to a live update, so one that fails is not sent again.
+    // How long an unconfirmed live update can hold newer ones before the gate opens. Longer than the watch's
+    // `ConnectionPolicy.PlayIntent.giveUpAfter` (12 s, above the slowest 9 s reply seen on real devices) and
+    // `ConnectionPolicy.Reply.quick` / `ConnectionPolicy.Playback.refreshEvery` (10 s), so a slow link still keeps one
+    // update in flight, and under `ConnectionPolicy.Reply.normal` (30 s) so a dropped callback cannot stall live pushes
+    // indefinitely (`ios/FinampWatch Watch App/ConnectionPolicy.swift`).
+    private static let liveConfirmTimeout: TimeInterval = 15
     private var waitingLive: [String: Any] = [:]
     private var liveInFlightSince: Date?
+    private var liveSendID = 0
+    private var liveInFlightID: Int?
 
     private func sendWaitingLive() {
         let session = WCSession.default
         guard !waitingLive.isEmpty, session.isReachable else { return }
         if let since = liveInFlightSince {
-            // For the log: the one before is still unconfirmed. Delivery takes 0.2-0.5 s on the devices.
+            // For the log: the one before is still unconfirmed. Delivery takes 0.2-0.5 s on real devices.
             let waited = Date().timeIntervalSince(since)
+            if waited >= Self.liveConfirmTimeout, let id = liveInFlightID {
+                liveTimedOut(id)
+                return
+            }
             if waited >= 10, !warnedLiveUnconfirmed {
                 warnedLiveUnconfirmed = true
                 log("warning", "live update unconfirmed for \(Int(waited)) s; newer values wait for it (\(describeState()))")
@@ -183,33 +250,47 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
         let values = waitingLive
         waitingLive = [:]
         let handedOver = Date()
+        liveSendID += 1
+        let id = liveSendID
+        liveInFlightID = id
         liveInFlightSince = handedOver
         warnedLiveUnconfirmed = false
         let kinds = values.keys.sorted().joined(separator: ", ")
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.liveConfirmTimeout) { [weak self] in
+            self?.liveTimedOut(id)
+        }
         session.sendMessage(values, replyHandler: { [weak self] _ in
-            DispatchQueue.main.async { self?.liveEnded() }
+            DispatchQueue.main.async { self?.liveEnded(id) }
         }, errorHandler: { [weak self] error in
             let error = error as NSError
             let age = Date().timeIntervalSince(handedOver)
             DispatchQueue.main.async {
                 self?.liveFailed(kinds, "\(error.domain) \(error.code)", age)
-                self?.liveEnded()
+                self?.liveEnded(id)
             }
         })
     }
 
     private var warnedLiveUnconfirmed = false
 
-    private func liveEnded() {
+    private func liveTimedOut(_ id: Int) {
+        guard liveInFlightID == id else { return }
+        log("warning", "live update #\(id) unconfirmed after \(Int(Self.liveConfirmTimeout)) s; reopening live pushes (\(describeState()))")
+        sendContext(now: true)
+        liveEnded(id)
+    }
+
+    private func liveEnded(_ id: Int) {
+        guard liveInFlightID == id else { return }
+        liveInFlightID = nil
         liveInFlightSince = nil
         sendWaitingLive()
     }
 
-    // A live update that fails is logged, nothing else. One that fails long after it was handed over sat undelivered:
-    // on 26 Nov 2026 the iPhone held Finamp's messages for six minutes while the watch counted as reachable, and
-    // Finamp's log showed nothing.
+    // A live update that fails sends the context at once and is logged. One that fails long after it was handed over
+    // sat undelivered: the iPhone can hold Finamp's messages for minutes while the watch counts as reachable.
     // One line for failures that come together. A warning when the oldest had waited 2 s or more (delivery takes
-    // 0.2-0.5 s on the devices); otherwise the routine loss of an update sent as the wrist went down.
+    // 0.2-0.5 s on real devices); otherwise the routine loss of an update sent as the wrist went down.
     private var failedLive: [(what: String, error: String, age: TimeInterval)] = []
 
     private func liveFailed(_ what: String, _ error: String, _ age: TimeInterval) {
@@ -256,7 +337,9 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
         if let error = error as NSError? {
             log("warning", "session activation failed: \(error.domain) \(error.code)")
         } else {
-            log("info", "session activated (paired \(session.isPaired), app installed \(session.isWatchAppInstalled))")
+            // In every iOS user's log: a line of its own only with a watch paired.
+            log(session.isPaired ? "info" : "fine", "session activated (paired \(session.isPaired), app installed \(session.isWatchAppInstalled))")
+            DispatchQueue.main.async { watchFiles.activated() }
         }
         watchStateDidChange()
     }
@@ -268,7 +351,7 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
         // a freshly installed watch app starts with an empty context, and updates sent while it was out of reach are
         // lost, while the phone repeats a value only when it changes.
         DispatchQueue.main.async { [self] in
-            log("info", "\(describeState()) (the watch reported reachable \(reachable))", at: time)
+            log("fine", "\(describeState()) (the watch reported reachable \(reachable))", at: time)
             if !reachable, contextDue { sendContext(now: true) }
             guard reachable, !context.isEmpty else { return }
             // Everything, as one update; it replaces whatever was still waiting.
@@ -280,7 +363,7 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
     // Finamp keeps these lines in its own logs (Settings → Logs), next to the watch's.
     fileprivate func logCall(_ text: String) { log("info", "\(text) (\(describeState()))") }
 
-    private func log(_ level: String, _ message: String, at time: Date = Date()) {
+    fileprivate func log(_ level: String, _ message: String, at time: Date = Date()) {
         forwardLog([["t": time.timeIntervalSince1970, "l": level, "m": message, "s": "iPhone"]])
     }
 
@@ -289,11 +372,32 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
     }
 
     // The watch's own log lines, queued by WatchConnectivity until the phone can take them. The watch never names a
-    // source ("s"); one that does would pass its lines off as the iPhone's, so it is dropped (security review M-16).
+    // source ("s"); one that does would pass its lines off as the iPhone's, so it is dropped.
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if let lines = userInfo["watchLog"] as? [[String: Any]] {
             forwardLog(lines.filter { flutterCanCarry($0) }.map { $0.filter { $0.key != "s" } })
         }
+    }
+
+    // The watch's whole log, sent from its Settings → Logs: saved in Finamp's folder in the Files app (On My iPhone →
+    // Finamp), as Finamp's own Export Logs saves its log. Moved now: WatchConnectivity deletes the file after this.
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard let name = file.metadata?["watchLogFile"] as? String,
+              name.hasPrefix("finamp-watch-logs-"), name.hasSuffix(".txt"), !name.contains("/") else { return }
+        let manager = FileManager.default
+        let target = manager.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(name)
+        try? manager.removeItem(at: target)
+        do {
+            try manager.moveItem(at: file.fileURL, to: target)
+            log("info", "the watch's log saved in Finamp's folder in Files: \(name)")
+        } catch {
+            log("warning", "the watch's log couldn't be saved (\((error as NSError).domain) \((error as NSError).code))")
+        }
+    }
+
+    // A file sent for a watch download reached the watch, or couldn't (`WatchFileRelay`).
+    func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        DispatchQueue.main.async { watchFiles.finished(fileTransfer, error: error) }
     }
 
     func sessionWatchStateDidChange(_ session: WCSession) {
@@ -347,21 +451,94 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
             self?.log(ms >= 2000 ? "info" : "fine",
                       "request \(number.map { "#\($0) " } ?? "")\(method): \(reply["error"] == nil ? "answer" : "error answer") handed over after \(ms) ms")
         }
-        // This bridge's own calls into Finamp, never requests: the watch's state comes from WatchConnectivity and its
-        // log lines through `transferUserInfo`. A message naming them could stop the pushes or write to Finamp's log
-        // (security review M-27).
-        if method == "watchState" || method == "watchLog" {
-            replyHandler(["error": "Update Finamp on your iPhone", "code": "unsupported"])
+        // This bridge's own calls into Finamp, never requests (`ownCalls`): a message naming one is refused.
+        if Self.ownCalls.contains(method) {
+            replyError("watchUpdateFinamp", "Update Finamp on your iPhone", code: "unsupported", reply: replyHandler)
             return
         }
         guard flutterCanCarry(message["args"]) else {
-            replyHandler(["error": "Finamp couldn't do that on your iPhone", "code": "error"])
+            replyError("watchActionFailed", "Finamp couldn't do that on your iPhone", code: "error", reply: replyHandler)
+            return
+        }
+
+        // The crown on the iPhone's system volume: set here, as Finamp has no such call.
+        if method == "setSystemVolume" {
+            // A volume that isn't a number (NaN, infinite) is refused like a missing one: `Int(…)` below traps on it.
+            guard let volume = (message["args"] as? [String: Any])?["volume"] as? Double, volume.isFinite else {
+                replyError("watchActionFailed", "Finamp couldn't do that on your iPhone", code: "error", reply: replyHandler)
+                return
+            }
+            DispatchQueue.main.async {
+                systemVolumeSetter.set(volume) { set in
+                    let reported = AVAudioSession.sharedInstance().outputVolume
+                    self.log("fine", "system volume asked \(Int((volume * 100).rounded()))%, slider \(Int((set * 100).rounded()))%, iOS reports \(Int((reported * 100).rounded()))%")
+                    replyHandler(["result": set])
+                }
+            }
+            return
+        }
+
+        // A file for a download on the watch: fetched here, over the iPhone's own network, and sent to the watch
+        // (`WatchFileRelay`). Answered once started; the file, progress notes or a failure follow.
+        if method == "watchFile" {
+            guard let args = message["args"] as? [String: Any], let description = args["key"] as? String,
+                  WatchFileRelay.isDescription(description), let text = args["url"] as? String,
+                  let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+                replyError("watchActionFailed", "Finamp couldn't do that on your iPhone", code: "error", reply: replyHandler)
+                return
+            }
+            let wifiOnly = args["wifiOnly"] as? Bool ?? true
+            let account = args["account"] as? String ?? ""
+            DispatchQueue.main.async {
+                // Only for the account Finamp is signed in to now: a request sent before a logout or an account change
+                // and delivered after it starts nothing (`WatchFileRelay.cancelAll` stops those already started).
+                // Finamp not yet told the bridge its account (just started, or woken in the background): refused as
+                // "still starting", which the watch asks again.
+                guard let current = self.context["account"] as? String else {
+                    replyHandler(["error": "Finamp is still starting", "code": "starting"])
+                    return
+                }
+                // Signed out on the iPhone: said as such, not as another account.
+                guard !current.isEmpty else {
+                    replyHandler(["error": self.text("watchLogIn", "Log in to your server in Finamp on your iPhone."), "code": "loggedOut"])
+                    return
+                }
+                guard !account.isEmpty, current == account else {
+                    replyHandler(["error": self.text("watchDifferentAccount", "Finamp on your iPhone is signed in to another account"), "code": "account"])
+                    return
+                }
+                // The server's addresses and the login header come from Finamp for this fetch only: the watch never
+                // has the header, and nothing outside the user's own server is fetched (`WatchFileAccess`). Every
+                // way this can fail refuses the file; none falls back to anything the watch sent.
+                guard let channel = watchChannel else {
+                    replyHandler(["error": "Finamp is still starting", "code": "starting"])
+                    return
+                }
+                channel.invokeMethod("watchFileAccess", arguments: ["account": account]) { result in
+                    if (result as AnyObject?) === FlutterMethodNotImplemented {
+                        replyHandler(["error": "Finamp is still starting", "code": "starting"])
+                        return
+                    }
+                    guard let access = result as? [String: Any], let bases = access["bases"] as? [String],
+                          let authorization = access["authorization"] as? String, !authorization.isEmpty else {
+                        replyHandler(["error": self.text("watchDifferentAccount", "Finamp on your iPhone is signed in to another account"), "code": "account"])
+                        return
+                    }
+                    guard WatchFileAccess.allows(url, description: description, bases: bases) else {
+                        self.log("warning", "watch download: refused a \(description.hasPrefix("track") ? "track" : "cover") address outside the server")
+                        replyHandler(["error": self.text("watchFileOutsideServer", "This file isn't on the server Finamp is signed in to. Download it again."), "code": "refused"])
+                        return
+                    }
+                    watchFiles.start(description, url: url, authorization: authorization, wifiOnly: wifiOnly)
+                    replyHandler(["result": "started"])
+                }
+            }
             return
         }
 
         if method == "showOutputPicker" {
             DispatchQueue.main.async {
-                replyHandler(["result": outputPicker.show() ? "shown" : "pending"])
+                replyHandler(["result": outputPicker.show().rawValue])
             }
             return
         }
@@ -369,20 +546,24 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
         DispatchQueue.main.async {
             guard let channel = watchChannel else {
                 self.log("warning", "\(method): Finamp is still starting")
-                replyHandler(["error": "Finamp is still starting"])
+                replyHandler(["error": "Finamp is still starting", "code": "starting"])
                 return
             }
             channel.invokeMethod(method, arguments: message["args"]) { result in
                 if let error = result as? FlutterError {
                     replyHandler(["error": error.message ?? error.code, "code": error.code])
                 } else if (result as AnyObject?) === FlutterMethodNotImplemented {
-                    replyHandler(["error": "Finamp is still starting"])
+                    replyHandler(["error": "Finamp is still starting", "code": "starting"])
                 } else if method == "artworks" {
                     // Encode off main thread to avoid stalling Finamp UI.
                     let args = message["args"]
                     DispatchQueue.global(qos: .userInitiated).async {
                         replyHandler(artworksReply(result, request: args))
                     }
+                } else if method == "watchDownload", var page = result as? [String: Any] {
+                    // Flutter sends null at the end. WatchConnectivity represents it by an absent key.
+                    if page["next"] is NSNull { page.removeValue(forKey: "next") }
+                    replyHandler(["result": page])
                 } else if let result = result, !(result is NSNull) {
                     replyHandler(["result": result])
                 } else {
@@ -403,8 +584,319 @@ extension WatchBridge: CXCallObserverDelegate {
 }
 
 private let outputPicker = OutputPicker()
+private let watchFiles = WatchFileRelay()
 
-// iOS has no public API to show route picker; tap hidden AVRoutePickerView button.
+// Files for the watch's downloads, fetched here and sent with WatchConnectivity: the watch needs no connection of its
+// own, and can't reach a server the iPhone reaches only through its own network (a VPN such as Tailscale, a home
+// network). Each file is fetched with the authorization the watch keeps for it, honours Finamp's "Wi-Fi only" on the
+// iPhone, and is sent as soon as it's here. One that shows no progress for `silentLimit` (from the server, then on its
+// way to the watch) is given up, and the watch told; the watch gives up on its side after the same time without a word.
+private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
+    // `ConnectionPolicy.Download.noDataFailAfter` on the watch; progress notes go at most this often.
+    private static let silentLimit: TimeInterval = 60
+    private static let progressEvery: TimeInterval = 10
+
+    private struct Job {
+        // The address asked for, when known: the same name asked with another one is another file.
+        var url: URL?
+        var fetch: URLSessionDownloadTask?
+        var transfer: WCSessionFileTransfer?
+        var file: URL?
+        var heard = Date()
+        var told = Date.distantPast
+        var sent: Int64 = 0
+    }
+
+    private var jobs: [String: Job] = [:]
+    private var timer: Timer?
+    // The last check (`check`), to tell a long gap: the app suspended, not time spent waiting.
+    private var lastCheck: Date?
+    private static let checkEvery: TimeInterval = 5
+    private lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+    // Asked of iOS while files are on their way, so a fetch goes on for the time iOS gives after Finamp goes to the
+    // background (or is woken there by the watch's request) instead of stopping when Finamp is suspended. Given back
+    // when that time runs out, as iOS requires; the relay then waits for Finamp to run again, as without it.
+    private var backgroundTime = UIBackgroundTaskIdentifier.invalid
+    private static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("watch-files", isDirectory: true)
+
+    // "track:<id>:<extension>" or "cover:<id>", as the watch names its transfers.
+    static func isDescription(_ description: String) -> Bool {
+        description.range(of: #"^(track:[0-9a-fA-F]{32}:[a-zA-Z0-9]{1,8}|cover:[0-9a-fA-F]{32})$"#, options: .regularExpression) != nil
+    }
+
+    private static func kind(_ description: String) -> String { description.hasPrefix("track") ? "track" : "cover" }
+
+    // A server's refusal as the watch shows it.
+    private static func serverRefusal(_ status: Int) -> String {
+        switch status {
+        case 401, 403: return watchBridge.text("watchServerRefused", "Your server refused it (error {status}). Sign in again in Finamp on your iPhone.", values: ["status": String(status)])
+        case 404: return watchBridge.text("watchFileNotFound", "Your server doesn't have this file anymore (error 404).")
+        case 500...: return watchBridge.text("watchServerProblem", "Your server had a problem (error {status}).", values: ["status": String(status)])
+        default: return watchBridge.text("watchServerError", "Your server answered with error {status}.", values: ["status": String(status)])
+        }
+    }
+
+    // Main queue. A file already on its way isn't fetched twice (the watch asks again after a dropped answer).
+    func start(_ description: String, url: URL, authorization: String, wifiOnly: Bool) {
+        if let existing = jobs[description] {
+            // The same file, or an adopted transfer with no source address: it is already on its way.
+            guard let source = existing.url, source != url else { return }
+            // Another file under the same name (deleted on the watch, then downloaded at another quality): started over.
+            existing.fetch?.cancel()
+            existing.transfer?.cancel()
+            if let file = existing.file { try? FileManager.default.removeItem(at: file) }
+            jobs[description] = nil
+        }
+        var request = URLRequest(url: url)
+        request.setValue(authorization, forHTTPHeaderField: "Authorization")
+        // Finamp: `lib/services/downloads_service.dart`, `DownloadsService`
+        request.allowsCellularAccess = !wifiOnly
+        let task = session.downloadTask(with: request)
+        task.taskDescription = description
+        jobs[description] = Job(url: url, fetch: task)
+        task.resume()
+        startTimer()
+        holdBackgroundTime()
+        watchBridge.log(Self.kind(description) == "track" ? "info" : "fine",
+                        "watch download: fetching a \(Self.kind(description)) for the watch\(wifiOnly ? " (Wi-Fi only)" : "")")
+    }
+
+    // A file larger than any track (`maxBytes`, 200 MB) is stopped rather than filling the iPhone.
+    private static let maxBytes: Int64 = 200 << 20
+
+    // The login header goes only to the server it was meant for: a redirect to another scheme, host or port (an https
+    // to http downgrade included) is refused, and the fetch fails as a refusal.
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let from = task.originalRequest?.url, let to = request.url else { return completionHandler(nil) }
+        completionHandler(WatchFileAccess.sameOrigin(from, to) ? request : nil)
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        // This job's own fetch only: a cancelled earlier one under the same name may still report.
+        guard let description = downloadTask.taskDescription, jobs[description]?.fetch === downloadTask else { return }
+        if totalBytesWritten > Self.maxBytes {
+            downloadTask.cancel()
+            fail(description, watchBridge.text("watchFileTooLarge", "The file is larger than any track the watch takes ({mb} MB).", values: ["mb": String(Self.maxBytes >> 20)]))
+            return
+        }
+        jobs[description]?.heard = Date()
+        tellProgress(description)
+    }
+
+    // The fetched file leaves the temporary location before this returns, then goes to the watch.
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let description = downloadTask.taskDescription, jobs[description]?.fetch === downloadTask else { return }
+        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            fail(description, Self.serverRefusal(status), retryable: status >= 500 || status == 408 || status == 429)
+            return
+        }
+        let manager = FileManager.default
+        let file = Self.folder.appendingPathComponent(UUID().uuidString)
+        do {
+            try manager.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+            try manager.moveItem(at: location, to: file)
+        } catch {
+            fail(description, watchBridge.text("watchFileNotKept", "Your iPhone couldn't keep the file; it may be out of space."), retryable: true)
+            return
+        }
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        jobs[description]?.fetch = nil
+        jobs[description]?.file = file
+        jobs[description]?.heard = Date()
+        var metadata: [String: Any] = ["watchFile": description]
+        if let url = jobs[description]?.url { metadata["url"] = url.absoluteString }
+        jobs[description]?.transfer = WCSession.default.transferFile(file, metadata: metadata)
+        tellProgress(description)
+        watchBridge.log(Self.kind(description) == "track" ? "info" : "fine",
+                        "watch download: sending a \(Self.kind(description)) to the watch (\(size / 1024) KB)")
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error = error as NSError?, let description = task.taskDescription,
+              jobs[description]?.fetch === task else { return }
+        // Finamp's "Wi-Fi only" and the iPhone not on Wi-Fi: said as such, and not tried again until it is.
+        if (error as Error as? URLError)?.networkUnavailableReason == .cellular {
+            fail(description, watchBridge.text("watchDownloadWifiOnly", "Finamp downloads on Wi-Fi only (\"Require WiFi when downloading\"), and your iPhone isn't on Wi-Fi. Join Wi-Fi, or turn that setting off in Finamp's download settings."))
+            return
+        }
+        // iOS's own words ("The request timed out."), shown on the watch; the code for the log.
+        fail(description, "\(watchBridge.text("watchServerUnreachable", "Your iPhone couldn't reach your server")): \(error.localizedDescription) (\(error.domain) \(error.code))", retryable: true)
+    }
+
+    // Main queue. Take back outstanding watch transfers, then remove files no transfer or job needs.
+    func activated() {
+        let transfers = WCSession.default.outstandingFileTransfers
+        for transfer in transfers {
+            guard let description = transfer.file.metadata?["watchFile"] as? String, jobs[description] == nil else { continue }
+            let url = (transfer.file.metadata?["url"] as? String).flatMap { URL(string: $0) }
+            jobs[description] = Job(url: url, transfer: transfer, file: transfer.file.fileURL,
+                                    sent: transfer.progress.completedUnitCount)
+            tellProgress(description)
+        }
+        if !jobs.isEmpty { startTimer() }
+        let sending = Set(transfers.map { $0.file.fileURL.standardizedFileURL })
+        let kept = Set(jobs.values.compactMap { $0.file?.standardizedFileURL })
+        let manager = FileManager.default
+        guard let files = try? manager.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil) else { return }
+        let left = files.filter { !sending.contains($0.standardizedFileURL) && !kept.contains($0.standardizedFileURL) }
+        for file in left { try? manager.removeItem(at: file) }
+        if !left.isEmpty { watchBridge.log("info", "watch download: \(left.count) files left from an earlier run removed") }
+    }
+
+    // From the bridge's WatchConnectivity delegate, on the main queue.
+    func finished(_ transfer: WCSessionFileTransfer, error: Error?) {
+        guard let description = transfer.file.metadata?["watchFile"] as? String else { return }
+        // A transfer with no matching job only needs its leftover file removed.
+        guard jobs[description]?.transfer === transfer else {
+            if jobs[description] == nil, transfer.file.fileURL.deletingLastPathComponent().standardizedFileURL == Self.folder.standardizedFileURL {
+                try? FileManager.default.removeItem(at: transfer.file.fileURL)
+            }
+            return
+        }
+        if let error = error as NSError? {
+            fail(description, "\(watchBridge.text("watchFileNotSent", "The file couldn't be sent to the watch")): \(error.localizedDescription) (\(error.domain) \(error.code))", retryable: true)
+            return
+        }
+        if let file = jobs[description]?.file { try? FileManager.default.removeItem(at: file) }
+        jobs[description] = nil
+        watchBridge.log(Self.kind(description) == "track" ? "info" : "fine",
+                        "watch download: a \(Self.kind(description)) reached the watch")
+        stopTimerIfIdle()
+    }
+
+    private func startTimer() {
+        guard timer == nil else { return }
+        // The first check measures from here, so a suspension before it isn't counted as silence (`check`).
+        lastCheck = Date()
+        timer = Timer.scheduledTimer(withTimeInterval: Self.checkEvery, repeats: true) { [weak self] _ in self?.check() }
+    }
+
+    // Finamp signed out or changed account: nothing more is fetched or sent with the account that asked for it. The
+    // watch drops what was already on its way (`DownloadStore.cancelPending`).
+    func cancelAll() {
+        // Outstanding transfers also cover files not yet adopted at session activation.
+        for transfer in WCSession.default.outstandingFileTransfers where transfer.file.metadata?["watchFile"] != nil {
+            transfer.cancel()
+            if transfer.file.fileURL.deletingLastPathComponent().standardizedFileURL == Self.folder.standardizedFileURL {
+                try? FileManager.default.removeItem(at: transfer.file.fileURL)
+            }
+        }
+        guard !jobs.isEmpty else { return }
+        for job in jobs.values {
+            job.fetch?.cancel()
+            job.transfer?.cancel()
+            if let file = job.file { try? FileManager.default.removeItem(at: file) }
+        }
+        watchBridge.log("info", "watch download: \(jobs.count) stopped (the account changed)")
+        jobs.removeAll()
+        stopTimerIfIdle()
+    }
+
+    private func stopTimerIfIdle() {
+        guard jobs.isEmpty else { return }
+        timer?.invalidate()
+        timer = nil
+        lastCheck = nil
+        releaseBackgroundTime()
+    }
+
+    private func holdBackgroundTime() {
+        guard backgroundTime == .invalid else { return }
+        backgroundTime = UIApplication.shared.beginBackgroundTask(withName: "watch download") { [weak self] in
+            guard let self else { return }
+            watchBridge.log("info", "watch download: iOS's time in the background ran out with \(self.jobs.count) on their way")
+            self.releaseBackgroundTime()
+        }
+    }
+
+    private func releaseBackgroundTime() {
+        guard backgroundTime != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTime)
+        backgroundTime = .invalid
+    }
+
+    // A transfer to the watch moves as its progress grows; one that shows nothing for `silentLimit` is given up.
+    // Time not counted as silence: the app suspended (a gap much longer than the timer's), and for a file on its way,
+    // the watch out of reach, when it can't take any (the watch counts its own silence the same way).
+    private func check() {
+        let now = Date()
+        let elapsed = lastCheck.map { now.timeIntervalSince($0) } ?? 0
+        lastCheck = now
+        let suspended = elapsed > Self.checkEvery * 3
+        let reachable = WCSession.default.isReachable
+        for (description, job) in jobs where suspended || (job.transfer != nil && !reachable) {
+            jobs[description]?.heard = job.heard.addingTimeInterval(elapsed)
+        }
+        for (description, job) in jobs {
+            if let transfer = job.transfer, transfer.progress.completedUnitCount != job.sent {
+                jobs[description]?.sent = transfer.progress.completedUnitCount
+                jobs[description]?.heard = now
+                tellProgress(description)
+            }
+            guard let heard = jobs[description]?.heard, now.timeIntervalSince(heard) >= Self.silentLimit else { continue }
+            job.fetch?.cancel()
+            job.transfer?.cancel()
+            fail(description, job.transfer == nil ? watchBridge.text("watchServerSilent", "Your server sent nothing for a minute.")
+                 : watchBridge.text("watchTransferSilent", "Nothing reached the watch for a minute. Keep the watch near your iPhone."), stalled: true)
+        }
+    }
+
+    // Tells the watch the file is still moving, so its own minute without a word doesn't run out.
+    private func tellProgress(_ description: String) {
+        guard let job = jobs[description], Date().timeIntervalSince(job.told) >= Self.progressEvery else { return }
+        jobs[description]?.told = Date()
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { return }
+        session.sendMessage(["watchFileProgress": description], replyHandler: { _ in }, errorHandler: { _ in })
+    }
+
+    // The watch is told with user info, which WatchConnectivity keeps until the watch can take it.
+    private func fail(_ description: String, _ detail: String, retryable: Bool = false, stalled: Bool = false) {
+        guard let job = jobs.removeValue(forKey: description) else { return }
+        if let file = job.file { try? FileManager.default.removeItem(at: file) }
+        watchBridge.log("warning", "watch download: a \(Self.kind(description)) failed (\(detail))")
+        WCSession.default.transferUserInfo(["watchFile": description, "failed": detail, "retry": retryable && !stalled])
+        stopTimerIfIdle()
+    }
+}
+private let systemVolumeSetter = SystemVolume()
+
+// iOS has no public API to set the system volume; set the slider of a hidden MPVolumeView, the way apps with their own
+// volume control do (used by the Output sheet's device volume). Answers the volume iOS reports after it. It relies on
+// MPVolumeView's slider being a subview: if an iOS release changes that, the slider isn't found and the watch is told
+// the volume as it is, unchanged; nothing else breaks.
+private final class SystemVolume {
+    // Off screen in Finamp's window, so iOS moves the volume without drawing a second slider.
+    private let view = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 10, height: 10))
+
+    func set(_ volume: Double, done: @escaping (Double) -> Void) {
+        if view.superview == nil {
+            // The app's own window, not another scene's (a CarPlay one); the phone may be locked, so any state.
+            let window = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .first { $0.session.role == .windowApplication }?
+                .windows.first
+            window?.addSubview(view)
+        }
+        guard let slider = view.subviews.compactMap({ $0 as? UISlider }).first else {
+            done(Double(AVAudioSession.sharedInstance().outputVolume))
+            return
+        }
+        // The slider takes a value only once it is laid out: after a moment the first time.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
+            slider.value = Float(min(max(volume, 0), 1))
+            done(Double(slider.value))
+        }
+    }
+}
+
+// iOS has no public API to show the route picker from code: tap a hidden AVRoutePickerView's button. It relies on the
+// button being a subview: if an iOS release changes that, `show` answers `unavailable` and the watch says to choose the
+// output in the iPhone's Control Center; nothing else breaks.
 private final class OutputPicker: NSObject, AVRoutePickerViewDelegate {
     private let picker = AVRoutePickerView()
     private var pendingSince: Date?
@@ -422,15 +914,20 @@ private final class OutputPicker: NSObject, AVRoutePickerViewDelegate {
         }
     }
 
-    // Queue request up to two minutes if phone is locked.
-    func show() -> Bool {
+    enum PickerResult: String { case shown, pending, unavailable }
+
+    // `pending`: Finamp isn't in front (a locked phone, another app), so the picker opens when it is, within two minutes.
+    func show() -> PickerResult {
+        guard let button = findButton(in: picker) else {
+            pendingSince = nil
+            return .unavailable
+        }
         let scene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive && $0.session.role == .windowApplication }
-        guard let window = scene?.windows.first(where: \.isKeyWindow),
-              let button = findButton(in: picker) else {
+        guard let window = scene?.windows.first(where: \.isKeyWindow) else {
             pendingSince = Date()
-            return false
+            return .pending
         }
         pendingSince = nil
         // Must stay in window as invisible anchor.
@@ -438,7 +935,7 @@ private final class OutputPicker: NSObject, AVRoutePickerViewDelegate {
         picker.alpha = 0.011
         if picker.window !== window { window.addSubview(picker) }
         button.sendActions(for: .touchUpInside)
-        return true
+        return .shown
     }
 
     // Remove after dismissal so it cannot intercept taps.
@@ -456,7 +953,7 @@ private final class OutputPicker: NSObject, AVRoutePickerViewDelegate {
 
 // Whether Flutter's standard codec can carry a value the watch sent. WatchConnectivity also delivers dates, and the
 // codec stops the app on a type it doesn't know (an assertion in `FlutterStandardWriter`): one message holding a date
-// ended Finamp (found with the security rig, 25 Nov 2026). The watch app sends only the types below.
+// ended Finamp. The watch app sends only the types below.
 private func flutterCanCarry(_ value: Any?) -> Bool {
     guard let value else { return true }
     if value is NSNull || value is NSNumber || value is String || value is Data { return true }
@@ -468,45 +965,201 @@ private func flutterCanCarry(_ value: Any?) -> Bool {
 // Budget below WatchConnectivity's ~64 KB reply limit.
 private let artworksReplyBudget = 48 * 1024
 
+// MARK: CallPause (begin)
+// When a call is taken on another device, music that begins within `resumeWindow` of the call connecting is paused,
+// and played again when the last call ends, unless the user changed it meanwhile. Later than that, music started
+// during a call is the user's own choice. Pure (no CallKit or WatchConnectivity), so `test/test_watch_call_pause.sh`
+// runs it under macOS Swift.
+struct CallPause {
+    enum Command: Equatable { case pause, playAfterCall, playAfterEarlyEnd }
+
+    // The pause for a call: asked of Finamp, seen in Finamp's state, or overridden by the user (played again during the
+    // call), after which the call's end leaves the music as the user left it. `endedWhileAsked`: the last call ended
+    // before Finamp's state showed the pause, so the music plays again if it does within `pauseLandsWithin`; a pause
+    // seen later is the user's (or the asked one never came), and is left alone.
+    private enum State { case none, asked, paused, overridden, endedWhileAsked }
+    private var state = State.none
+    private var connectedCalls: Set<UUID> = []
+    private var connectedAt: Date?
+    private var endedAt: Date?
+    // Finamp's state follows a command within 150 ms; its fade-out adds a little.
+    static let pauseLandsWithin: TimeInterval = 3
+    // iOS handed the audio back 0.2-0.3 s after the call was taken; Finamp's update follows within 150 ms.
+    static let resumeWindow: TimeInterval = 5
+
+    // `canAsk`: the watch is paired and its session active (a pause is only asked then).
+    mutating func callChanged(
+        _ id: UUID, ended: Bool, connected: Bool, isPlaying: Bool, canAsk: Bool, now: Date
+    ) -> Command? {
+        if ended {
+            guard connectedCalls.remove(id) != nil, connectedCalls.isEmpty else { return nil }
+            connectedAt = nil
+            let was = state
+            state = was == .asked ? .endedWhileAsked : .none
+            endedAt = now
+            return was == .paused && !isPlaying ? .playAfterCall : nil
+        }
+        guard connected, connectedCalls.insert(id).inserted else { return nil }
+        if connectedAt == nil { connectedAt = now }
+        // A new call: a pause the last one asked for and never saw is forgotten.
+        if state == .endedWhileAsked { state = .none }
+        return nowPlayingChanged(isPlaying: isPlaying, canAsk: canAsk, now: now)
+    }
+
+    mutating func nowPlayingChanged(isPlaying: Bool, canAsk: Bool, now: Date) -> Command? {
+        switch state {
+        case .asked where !isPlaying: state = .paused
+        case .endedWhileAsked:
+            let late = endedAt.map { now.timeIntervalSince($0) >= Self.pauseLandsWithin } ?? true
+            if late {
+                state = .none
+            } else if !isPlaying {
+                state = .none
+                return .playAfterEarlyEnd
+            }
+        case .paused where isPlaying: state = .overridden
+        default: break
+        }
+        guard state == .none, isPlaying, let since = connectedAt,
+              now.timeIntervalSince(since) < Self.resumeWindow, canAsk else { return nil }
+        state = .asked
+        return .pause
+    }
+}
+// MARK: CallPause (end)
+
+// MARK: WatchFileAccess (begin)
+// Which addresses the iPhone fetches for the watch: only the user's own server (one of `bases`, Finamp's public address
+// and, when Finamp uses it, its local one), compared parsed, not as text, and only the endpoint and item the
+// transfer names (`WatchFileRelay.isDescription`): a track's file (`Items/<id>/File`) or transcoded stream
+// (`Audio/<id>/Universal`), or a cover (`Items/<id>/Images/Primary`), with only the query keys Finamp itself sets for
+// them. No user info, fragment, dot segments, encoded slashes or dots, or token in the query.
+// Finamp: `lib/services/jellyfin_api_helper.dart`, `getTrackDownloadUrl`, `getImageUrl`
+enum WatchFileAccess {
+    private static let refusedKeys: Set<String> = ["api_key", "apikey"]
+    private static let transcodeKeys: Set<String> = ["transcodingContainer", "audioCodec", "audioBitRate", "maxAudioChannels"]
+    private static let coverKeys: Set<String> = ["format", "quality", "MaxWidth", "MaxHeight"]
+
+    private struct Origin: Equatable {
+        let scheme: String
+        let host: String
+        let port: Int
+    }
+
+    private static func origin(_ parts: URLComponents) -> Origin? {
+        guard let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = parts.host?.lowercased(), !host.isEmpty else { return nil }
+        return Origin(scheme: scheme, host: host, port: parts.port ?? (scheme == "https" ? 443 : 80))
+    }
+
+    // The path's segments, or nil for one that could step outside its prefix.
+    private static func segments(_ parts: URLComponents) -> [String]? {
+        let path = parts.percentEncodedPath
+        for encoded in ["%2f", "%2e", "%5c"] where path.range(of: encoded, options: .caseInsensitive) != nil { return nil }
+        let segments = path.split(separator: "/").map(String.init)
+        return segments.contains { $0 == "." || $0 == ".." } ? nil : segments
+    }
+
+    static func sameOrigin(_ first: URL, _ second: URL) -> Bool {
+        guard let a = URLComponents(url: first, resolvingAgainstBaseURL: false).flatMap(origin),
+              let b = URLComponents(url: second, resolvingAgainstBaseURL: false).flatMap(origin) else { return false }
+        return a == b
+    }
+
+    static func allows(_ url: URL, description: String, bases: [String]) -> Bool {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let urlOrigin = origin(parts),
+              parts.user == nil, parts.password == nil, parts.fragment == nil, let path = segments(parts) else { return false }
+        let query = parts.queryItems ?? []
+        guard !query.contains(where: { refusedKeys.contains($0.name.lowercased()) }) else { return false }
+        let named = description.split(separator: ":").map(String.init)
+        guard named.count == (named.first == "track" ? 3 : 2), named[0] == "track" || named[0] == "cover",
+              named[1].range(of: "^[0-9a-fA-F]{32}$", options: .regularExpression) != nil else { return false }
+        let id = named[1].lowercased()
+        for text in bases {
+            guard let base = URLComponents(string: text), origin(base) == urlOrigin, base.user == nil,
+                  base.password == nil, let prefix = segments(base), path.count > prefix.count,
+                  Array(path.prefix(prefix.count)) == prefix else { continue }
+            let rest = Array(path.dropFirst(prefix.count))
+            guard rest.count >= 3, rest[1].lowercased() == id else { continue }
+            // A track's address keeps the base address's own query (`getTrackDownloadUrl`); a cover's doesn't.
+            let baseKeys = Set((base.queryItems ?? []).map(\.name))
+            let keys: Set<String>
+            switch (named[0], rest) {
+            case ("track", let r) where r.count == 3 && r[0] == "Items" && r[2] == "File": keys = baseKeys
+            case ("track", let r) where r.count == 3 && r[0] == "Audio" && r[2] == "Universal": keys = baseKeys.union(transcodeKeys)
+            case ("cover", let r) where r.count == 4 && r[0] == "Items" && r[2] == "Images" && r[3] == "Primary": keys = coverKeys
+            default: continue
+            }
+            if query.allSatisfy({ keys.contains($0.name) }) { return true }
+        }
+        return false
+    }
+}
+// MARK: WatchFileAccess (end)
+
 // Return JPEGs and missing keys as <id>-<size>; omit budget-deferred keys for retry.
 private func artworksReply(_ result: Any?, request: Any?) -> [String: Any] {
     let requested = ((request as? [String: Any])?["items"] as? [[String: Any]]) ?? []
     let results = (result as? [[String: Any]]) ?? []
 
     var artworks: [String: Data] = [:]
+    // Ready colours travel with the JPEG. The watch asks for the rest once, without another picture.
+    var colors: [String: Any] = [:]
     var missing: [String] = []
     var bytes = 0
-    for (item, entry) in zip(requested, results) {
+    for (index, item) in requested.enumerated() {
         guard let id = item["id"] as? String, let size = item["size"] as? Int else { continue }
         let key = "\(id)-\(size)"
+        guard index < results.count else {
+            watchBridge.log("warning", "artworks: a \(size) px cover had no result from Finamp")
+            missing.append(key)
+            continue
+        }
+        let entry = results[index]
         // Reject out-of-range sizes; Dart clamps the size it asks the server for.
         guard (16...1200).contains(size) else {
+            watchBridge.log("warning", "artworks: a cover asked at an invalid size (\(size) px)")
             missing.append(key)
+            continue
+        }
+        // A colours-only answer has no path. It never needs ImageIO or the JPEG byte budget.
+        if item["colorsOnly"] as? Bool == true {
+            if let entryColors = entry["colors"] as? [String: Any] {
+                colors[key] = entryColors
+            } else {
+                missing.append(key)
+            }
             continue
         }
         // Not ready yet: left out of both, so the watch asks again.
         if entry["later"] as? Bool == true { continue }
         // Covers arrive as their files' paths (JPEG/PNG, any size) and are scaled here, outside Flutter, straight from
-        // the file: its bytes are never held in memory (security review M-07).
-        let source = (entry["path"] as? String).flatMap {
+        // the file: its bytes are never held in memory.
+        let path = entry["path"] as? String
+        let source = path.flatMap {
             CGImageSourceCreateWithURL(URL(fileURLWithPath: $0) as CFURL, nil)
         }
         guard let source, let jpeg = resizedJPEG(source, maxSide: CGFloat(size)) else {
+            if let path, !path.isEmpty {
+                watchBridge.log("warning", "artworks: couldn't scale a \(size) px cover from its file")
+            }
             missing.append(key)
             continue
         }
         if bytes + jpeg.count > artworksReplyBudget && !artworks.isEmpty { continue }
         artworks[key] = jpeg
+        // Only a picture that fits this reply needs a follow-up.
+        if let entryColors = entry["colors"] as? [String: Any] { colors[key] = entryColors }
         bytes += jpeg.count
     }
-    return ["artworks": artworks, "missing": missing]
+    return ["artworks": artworks, "colors": colors, "missing": missing]
 }
 
 // Fit within the pixel size and reply budget, or the reply fails with PayloadTooLarge.
 // ImageIO's thumbnail decodes only the pixels of the size asked for, whatever the file's dimensions: decoding the
-// whole image first (UIImage) took width × height × 4 bytes, about 1.6 GB for a 20000-pixel square cover from a
-// hostile or broken server (security review M-07). The thumbnail keeps the file's orientation, as UIImage did, never
-// enlarges, and keeps at least one pixel per side, so a very thin image can't ask for a zero-sized one.
+// whole image first (UIImage) took width × height × 4 bytes, about 1.6 GB for a 20000-pixel square cover from a hostile
+// or broken server. The thumbnail keeps the file's orientation, as UIImage did, never enlarges, and keeps at least one
+// pixel per side, so a very thin image can't ask for a zero-sized one.
 private func resizedJPEG(_ source: CGImageSource, maxSide: CGFloat) -> Data? {
     let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
     let pixelWidth = properties?[kCGImagePropertyPixelWidth] as? CGFloat ?? maxSide
