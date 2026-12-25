@@ -31,7 +31,7 @@ struct ArtistView: View {
                 header
                 switch pager.state {
                 case .loading:
-                    SkeletonCoverRows(count: 3, coverShare: LibraryKind.albums.coverShare, sectionHeader: true)
+                    SkeletonCoverRows(count: 3, sectionHeader: true)
                 case .failed(let message):
                     RetryView(message: message, inList: true) { pager.beginLoading() }
                 case .loaded(let albums):

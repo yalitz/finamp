@@ -237,10 +237,7 @@ struct NextUpSection<Content: View>: View {
     var body: some View {
         Section { content } header: {
             HStack(spacing: 0) {
-                Text("Next Up")
-                    .font(.caption2)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color.fgSecondary)
+                SectionHeadingText(title: String(localized: "Next Up"))
                     .layoutPriority(1)
                 Spacer(minLength: QueueInfoLayout.titleToClear)
                 ClearNextUpButton(action: clear)

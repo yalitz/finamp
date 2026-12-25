@@ -24,7 +24,6 @@ extension LibraryItem {
 // Finamp: `lib/components/MusicScreen/item_collection_list_tile.dart`, `ItemCollectionListTile.build`
 struct CoverRow: View {
     let item: LibraryItem
-    let coverShare: CGFloat
     var circular = false
     var subtitle: String? = nil
     // Downloaded (or part of a larger download): the SD card at the start of the second line, as a track's (for albums
@@ -41,7 +40,7 @@ struct CoverRow: View {
     private var subtitleSize: CGFloat { TextSize.current(RowText.subtitleStyle, in: fontContext) }
 
     var body: some View {
-        CoverShareLayout(share: coverShare, spacing: CoverRows.coverToText, trailingSpacing: TrackRows.artistToDuration,
+        CoverShareLayout(share: CoverRows.coverShare, spacing: CoverRows.coverToText, trailingSpacing: TrackRows.artistToDuration,
                          spread: CoverRows.textSpread) {
             CoverView(item: item, circular: circular)
                 .favoriteCut(favorite, circular: circular)
@@ -102,7 +101,6 @@ struct CollectionLink: View {
     private var row: some View {
         CoverRow(
             item: item,
-            coverShare: kind.coverShare,
             circular: kind == .artists,
             // A playlist's track count under its name, as in its page and the playlist menu.
             // Finamp: `lib/services/generate_subtitle.dart`, `generateSubtitle`

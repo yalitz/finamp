@@ -33,8 +33,8 @@ struct OutputSheet: View {
                     chooseOutput
                 }
             } else {
-                VStack(spacing: 10) {
-                    Circle().fill(Color.listFill).frame(width: 28, height: 28)
+                VStack(spacing: OutputLayout.loadingSpacing) {
+                    Circle().fill(Color.listFill).frame(width: OutputLayout.loadingIcon, height: OutputLayout.loadingIcon)
                     SkeletonBar(widthFraction: 0.3, height: 8)
                     SkeletonBar(widthFraction: 0.45, height: 12)
                     SkeletonBar(widthFraction: 0.7, height: 6)
@@ -588,6 +588,9 @@ private struct VolumeBar: View {
 }
 
 private enum OutputLayout {
+    // The loading placeholder: the output's icon, then its lines.
+    static let loadingSpacing: CGFloat = 10
+    static let loadingIcon: CGFloat = 28
     // The cast icon is larger than its label because Tabler leaves a margin inside the glyph's box.
     static let castToText: CGFloat = 1.3
     static let volumeRowSpacing: CGFloat = 6

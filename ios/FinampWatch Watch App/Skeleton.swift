@@ -81,7 +81,6 @@ extension View {
 // puts them under a heading, as Downloads does.
 struct SkeletonCoverRows: View {
     var count = 5
-    var coverShare: CGFloat
     var circular = false
     var sectionHeader = false
 
@@ -95,7 +94,7 @@ struct SkeletonCoverRows: View {
 
     private var rows: some View {
         ForEach(0..<count, id: \.self) { index in
-            CoverRow(item: .placeholder(index), coverShare: coverShare, circular: circular)
+            CoverRow(item: .placeholder(index), circular: circular)
                 .placeholderRow()
                 .card(.cover)
         }

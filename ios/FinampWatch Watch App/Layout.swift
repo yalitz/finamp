@@ -372,7 +372,7 @@ enum CoverRows {
     // line first, the subtitle keeps its line.
     // Every cover card's cover, an artist's round one too: its diameter is an album's side, as in Finamp's list tile.
     // Finamp: `lib/components/MusicScreen/item_collection_list_tile.dart`, `ItemCollectionListTile.build`
-    static let albumCoverShare: CGFloat = 11.0 / 40
+    static let coverShare: CGFloat = 11.0 / 40
     static let coverToText: CGFloat = 10
     // Cover rows are this far from each other's covers, top and bottom, instead of watchOS's ~13 pt gap, in every cover
     // list (watchOS 26 and later; earlier versions keep watchOS's). Home's card rows have nothing above or below their
@@ -495,12 +495,21 @@ struct HeadedSection<Content: View>: View {
 
     // Left-aligned as Finamp's headings, in line with the rows below.
     private var heading: some View {
+        SectionHeadingText(title: title)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, SectionHeadings.toRow)
+    }
+}
+
+// A section heading's words, in every heading's style (`HeadedSection`, and Next Up's with its Clear button).
+struct SectionHeadingText: View {
+    let title: String
+
+    var body: some View {
         Text(title)
             .font(.caption2)
             .fontWeight(.semibold)
             .foregroundStyle(Color.fgSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, SectionHeadings.toRow)
     }
 }
 
@@ -514,7 +523,7 @@ enum PageHeader {
     static let longWordFit: CGFloat = 0.97
     // A page's header cover (`PageCoverRow`: album, playlist, artist and favourites pages, the track menu): this share of
     // the screen's width (`Margins.screenSize`, via `CoverShareLayout`), a third against 11/40 for a list's cover
-    // cards (`CoverRows.albumCoverShare`; why the screen: there). The stats take the rest of the row, `coverToStats`
+    // cards (`CoverRows.coverShare`; why the screen: there). The stats take the rest of the row, `coverToStats`
     // away, centred on the cover; unlike a card, the row grows when the stats run taller than the cover. A larger share
     // gives the cover more weight and the stats less width.
     static let coverShare: CGFloat = 1.0 / 3

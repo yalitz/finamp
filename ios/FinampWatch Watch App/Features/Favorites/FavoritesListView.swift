@@ -26,7 +26,7 @@ struct FavoritesListView: View {
                 HeadedSection(title: kind.title) {
                     switch pager.state {
                     case .loading:
-                        SkeletonCoverRows(count: 3, coverShare: kind.coverShare, circular: isArtists)
+                        SkeletonCoverRows(count: 3, circular: isArtists)
                     case .failed(let message):
                         RetryView(message: message, inList: true) { pager.beginLoading() }
                     case .loaded(let items) where items.isEmpty:

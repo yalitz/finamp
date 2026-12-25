@@ -18,11 +18,6 @@ enum LibraryKind: String {
         case .downloads: return String(localized: "Downloads")
         }
     }
-
-    var coverShare: CGFloat {
-        // The Tracks tab has no cover rows; every other tab's covers are the same size.
-        CoverRows.albumCoverShare
-    }
 }
 
 enum ListState {
@@ -305,7 +300,7 @@ struct LibraryPage: View {
                     topRows
                     coverRows(items, items.indices)
                     if tab.isLoadingMore {
-                        SkeletonCoverRows(count: 1, coverShare: kind.coverShare, circular: kind == .artists)
+                        SkeletonCoverRows(count: 1, circular: kind == .artists)
                     } else if let failed = tab.moreFailed {
                         RetryView(message: failed, inList: true) { tab.retryMore() }
                             .clearListRow()
@@ -325,7 +320,7 @@ struct LibraryPage: View {
             } else {
                 List {
                     topRows
-                    SkeletonCoverRows(coverShare: kind.coverShare, circular: kind == .artists)
+                    SkeletonCoverRows(circular: kind == .artists)
                 }
                 .coverList()
             }
@@ -413,7 +408,7 @@ struct LibraryPage: View {
                     }
                 }
                 if tab.isLoadingMore {
-                    SkeletonCoverRows(count: 1, coverShare: kind.coverShare)
+                    SkeletonCoverRows(count: 1)
                 } else if let failed = tab.moreFailed {
                     RetryView(message: failed, inList: true) { tab.retryMore() }
                         .clearListRow()
@@ -422,7 +417,7 @@ struct LibraryPage: View {
                 RetryView(message: error, inList: true) { reload += 1 }
                     .clearListRow()
             } else {
-                SkeletonCoverRows(coverShare: kind.coverShare, sectionHeader: true)
+                SkeletonCoverRows(sectionHeader: true)
             }
         }
         .coverList()

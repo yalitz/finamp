@@ -127,8 +127,8 @@ struct CollectionView: View {
                                 duration: totalDuration(tracks), countUnknown: countUnknown,
                                 offlineTotal: offlineTotal)
             }
-            // An album or a playlist: Finamp's New Queue buttons, and its download to the watch; a list of favourites:
-            // its Play and Shuffle.
+            // An album or a playlist: Finamp's New Queue buttons, and its download to the watch; Favourite Tracks: its
+            // Play and Shuffle.
             if type == "albums" || type == "playlists" {
                 ItemPlayButtons(item: collection, kind: type == "playlists" ? .playlists : .albums, onPlay: onPlay)
             } else {
@@ -355,7 +355,8 @@ final class StatCycle {
     }
 }
 
-// An album's or a playlist's Play and Shuffle, on its page and in its item menu (Finamp's New Queue page).
+// A list's Play and Shuffle where the page isn't one item (Favourite Tracks): the same buttons as `ItemPlayButtons`,
+// played from the list itself.
 // Finamp: `lib/menus/components/playbackActions/playback_actions.dart`, `PlayPlaybackAction.build`
 struct CollectionPlayButtons: View {
     let play: (_ shuffle: Bool) async -> Void
@@ -363,7 +364,7 @@ struct CollectionPlayButtons: View {
     var body: some View {
         ButtonStrip {
             LabeledIconButton(title: "Play", systemImage: "tabler-player-play") { await play(false) }
-            LabeledIconButton(title: "Shuffle", systemImage: "shuffle") { await play(true) }
+            LabeledIconButton(title: "Shuffle", systemImage: "tabler-arrows-shuffle") { await play(true) }
         }
     }
 }
