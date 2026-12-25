@@ -1,18 +1,17 @@
+import SwiftUI
 import UIKit
 
+// The cover's stand-in while its picture comes: its BlurHash, decoded as Finamp's covers decode theirs.
+// Finamp: `lib/components/album_image.dart`, `BareAlbumImage.build` (the flutter_blurhash 0.9.1 package's
+// optimizedBlurHashDecode)
 enum BlurHash {
-    private static let cache = NSCache<NSString, UIImage>()
     private static let digits = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~")
     private static let values = Dictionary(uniqueKeysWithValues: digits.enumerated().map { ($1, $0) })
     // The placeholder is scaled up, so a small canvas is enough.
     private static let side = 20
 
     static func image(_ hash: String) -> UIImage? {
-        guard !hash.isEmpty else { return nil }
-        if let cached = cache.object(forKey: hash as NSString) { return cached }
-        guard let image = decode(Array(hash)) else { return nil }
-        cache.setObject(image, forKey: hash as NSString)
-        return image
+        decode(Array(hash))
     }
 
     private static func decode(_ hash: [Character]) -> UIImage? {

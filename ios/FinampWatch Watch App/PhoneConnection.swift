@@ -1,163 +1,17 @@
 import CallKit
 import Foundation
+import Observation
+import SwiftUI
 import WatchConnectivity
 
-struct LibraryItem: Identifiable, Hashable {
-    let id: String
-    let name: String
-    let subtitle: String
-    // Image ID plus tag; empty when there is no cover.
-    let artworkKey: String
-    // Destination type in mixed lists.
-    var kind = ""
-    // Seconds; zero means unknown.
-    var duration: Double = 0
-    // Zero means unknown.
-    var year = 0
-    // Finamp's formatted release date (its Release Date Format setting); empty when unknown.
-    var releaseDate = ""
-    // Album or playlist total; zero means unknown.
-    var trackCount = 0
-    var blurHash = ""
-    // Album artist for albums, first artist for tracks.
-    var artistID = ""
-    var favorite = false
-    // Includes queued downloads.
-    var downloaded = false
-    // Dependency explanation; nil when unlocked.
-    var downloadLock: String?
-    // Album artists with photos; empty for other item types.
-    var artists: [LibraryItem] = []
 
-    static func artists(from value: Any?) -> [LibraryItem] {
-        ((value as? [[String: Any]]) ?? []).map { artist in
-            let id = artist["id"] as? String ?? ""
-            return LibraryItem(
-                id: id,
-                name: artist["name"] as? String ?? "",
-                subtitle: "",
-                artworkKey: id.isEmpty ? "" : "artist-\(id)"
-            )
-        }
-    }
-}
-
-struct HomeSections {
-    let recent: [LibraryItem]
-    let newAlbums: [LibraryItem]
-    let actions: [QuickAction]
-}
-
-struct QuickAction: Identifiable, Hashable {
-    let index: Int
-    let title: String
-    let action: String
-
-    var id: Int { index }
-
-    // Used for Home's first frame before the phone replies.
-    static var cached: [QuickAction]? {
-        get {
-            guard let rows = UserDefaults.standard.array(forKey: "quickActions") as? [[String: Any]] else { return nil }
-            return rows.compactMap(decode)
-        }
-        set {
-            let rows = newValue?.map { ["index": $0.index, "title": $0.title, "action": $0.action] as [String: Any] }
-            UserDefaults.standard.set(rows, forKey: "quickActions")
-        }
-    }
-
-    static func decode(_ row: [String: Any]) -> QuickAction? {
-        guard let index = row["index"] as? Int else { return nil }
-        return QuickAction(index: index, title: row["title"] as? String ?? "", action: row["action"] as? String ?? "")
-    }
-
-    var systemImage: String {
-        switch action {
-        case "shuffleTracks": return "shuffle"
-        case "playRandomItem": return "dice"
-        case "playRandomFavoriteItem": return "heart.circle"
-        case "playPreviousQueue": return "clock.arrow.circlepath"
-        case "surpriseMe": return "sparkles"
-        default: return "play"
-        }
-    }
-}
-
-struct SearchResults {
-    let artists: [LibraryItem]
-    // Artists credited only on tracks, not as album artists (Finamp's Performing Artists tab).
-    let performingArtists: [LibraryItem]
-    let albums: [LibraryItem]
-    let playlists: [LibraryItem]
-    let tracks: [LibraryItem]
-
-    var isEmpty: Bool { artists.isEmpty && performingArtists.isEmpty && albums.isEmpty && playlists.isEmpty && tracks.isEmpty }
-}
-
-enum DownloadReply {
-    case downloading
-    case alreadyDownloaded
-    case ask(DownloadQuestion)
-}
-
-struct ArtistInfo {
-    let tracks: Int
-    let albums: Int
-    let favorite: Bool
-    let downloaded: Bool
-    let downloadLock: String?
-    // The order of the artist page's album sections ("albums", "appearsOn"), from Finamp's artist screen setting.
-    let sections: [String]
-}
-
-struct ReloadQuestion {
-    let text: String
-    let button: String
-    // Preserve the old queue when reloading.
-    let archive: Bool
-}
-
-enum DownloadQuestion {
-    case transcode(transcodedLabel: String)
-    case location([DownloadLocationChoice])
-    case confirm(message: String)
-}
-
-struct DownloadLocationChoice: Hashable {
-    let id: String
-    let name: String
-}
-
-enum PhoneError: LocalizedError {
-    case notReachable
-    case phone(String)
-    case serverUnreachable
-    case noAnswer
-    case unexpectedReply
-    // A command not sent: the phone wasn't in reach within its time, and sent later it would surprise.
-    case expired
-    // A command not sent: the phone is in reach and answers nothing (`ConnectionPolicy.Health`). Sent anyway it may be
-    // carried out without the watch ever learning it, so a second tap undoes the first (seen 26 Nov 2026).
-    case notAnswering
-
-    var errorDescription: String? {
-        switch self {
-        case .notReachable: return String(localized: "Can't reach your iPhone")
-        case .serverUnreachable: return String(localized: "Can't reach your Jellyfin server")
-        case .noAnswer: return String(localized: "Your iPhone didn't answer")
-        case .phone(let message): return message
-        case .unexpectedReply: return String(localized: "Unexpected reply from your iPhone")
-        case .expired: return String(localized: "Not sent: your iPhone wasn't in reach in time")
-        // Never shown: like every connection failure it is only the sign under the clock (`PhoneMessage.show`).
-        case .notAnswering: return String(localized: "Your iPhone didn't answer")
-        }
-    }
-}
-
-// The watch holds no Jellyfin token; requests go through the phone.
 final class PhoneConnection: NSObject, WCSessionDelegate {
     static let shared = PhoneConnection()
+
+    // For the log: when this run of the app began (an app woken in the background can run on for hours).
+    private let launchedAt = ContinuousClock.now
+    // The time of the last account the phone gave that the watch took (`apply`).
+    private static let phoneAccountAtKey = "phoneAccountAt"
 
     func activate() {
         let info = Bundle.main.infoDictionary
@@ -169,70 +23,123 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         let stored = WCSession.default.receivedApplicationContext
         WatchLog.fine("context at launch: \(stored.keys.sorted().joined(separator: ", "))")
         apply(stored)
+        DownloadStore.shared.resumeQueued()
+        WatchMode.shared.resume()
     }
 
-    // Apply the accent before other state so the first frame renders correctly.
-    private func apply(_ values: [String: Any]) {
-        ThemeStore.shared.applyAccent(values["accent"])
-        AccountStore.shared.apply(values["account"])
+    // Woken in the background by WatchConnectivity (a context, a download's file or failure, sent while the app was
+    // closed): the app stays awake until the session is active and has handed everything to the delegate methods
+    // below, which apply it as they do with the app open. Apple, `WKWatchConnectivityRefreshBackgroundTask`: complete
+    // the task only once the session is activated and `hasContentPending` is false. Ends early when the system's time
+    // for it runs out (the task is cancelled).
+    func takePendingContent() async {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        WatchLog.info("woken in the background for data from the iPhone (\(Self.describe(session)))")
+        while session.activationState != .activated || session.hasContentPending {
+            do { try await Task.sleep(for: ConnectionPolicy.pendingContentPoll) } catch { return }
+        }
+        // The delegate methods hand what they received to the main queue: what they queued runs before the task ends.
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+    }
+
+    // The watch mode helper's updates, applied as the phone's are.
+    func applyWatchMode(_ values: [String: Any]) { apply(values, fromPhone: false) }
+
+    // Remote pages use the settings and playback state last sent by the iPhone. The Artists choice is Remote's own,
+    // already shown by `RemoteLibraryOptions.show()`, and the phone never sends it.
+    func takePhoneState() {
+        PhoneSettings.shared.offline = nil
+        apply(WCSession.default.receivedApplicationContext)
+    }
+
+    private var libraryUpdates = LibraryUpdateTimes()
+
+    // The bridge stamps each dated value (`accountAt`, `offlineAt`, …) when it changes; a context replayed later keeps
+    // those times, so an older value never undoes a newer one. A value without a time (Watch Mode's own) applies in the
+    // order it arrives, unless a timed value for the same key was taken since the times were last forgotten.
+    struct LibraryUpdateTimes {
+        private var latest: [String: Double] = [:]
+
+        mutating func accept(_ key: String, at time: Double?) -> Bool {
+            guard let time else { return latest[key] == nil }
+            if let previous = latest[key], time <= previous { return false }
+            latest[key] = time
+            return true
+        }
+    }
+
+    // The times order one source's updates. The iPhone and the watch itself each count their own, so they start
+    // over when the source switches.
+    func forgetUpdateTimes() {
+        libraryUpdates = LibraryUpdateTimes()
+    }
+
+    private func apply(_ values: [String: Any], fromPhone: Bool = true) {
+        if fromPhone && WatchMode.shared.isOn { return }
+        // The bridge's time of a dated value (`accountAt` for `account`, …).
+        func stamp(_ key: String) -> Double? { values[key + "At"] as? Double }
+        func current(_ key: String) -> Bool {
+            libraryUpdates.accept(key, at: stamp(key))
+        }
+        if let account = values["account"] as? String {
+            // The phone's account time is also kept across launches: the context replayed at launch can be older than
+            // an account a live update gave before the app quit, and must not delete that account's downloads.
+            let time = stamp("account")
+            let kept = UserDefaults.standard.double(forKey: Self.phoneAccountAtKey)
+            let olderThanKept = fromPhone && (time ?? .infinity) < kept
+            if !olderThanKept, current("account") {
+                // An older context must not delete downloads belonging to the current account.
+                if fromPhone {
+                    if let time { UserDefaults.standard.set(time, forKey: Self.phoneAccountAtKey) }
+                    WatchMode.shared.phoneAccount(account)
+                }
+                AccountStore.shared.apply(account)
+            } else if account != AccountStore.shared.account {
+                // An older snapshot of another account (a context arriving after the new account's live update) must
+                // not put that account's playing track, hearts or colours back over the current one's.
+                return
+            }
+        }
         if let state = values["nowPlaying"] as? [String: Any] {
             NowPlayingStore.shared.update(from: state)
         }
-        if let enabled = values["transcoding"] as? Bool { PhoneSettings.shared.transcoding = enabled }
-        if let offline = values["offline"] as? Bool { PhoneSettings.shared.offline = offline }
-        if let prefer = values["preferFavorites"] as? Bool { PhoneSettings.shared.preferFavorites = prefer }
-        if let high = values["highContrast"] as? Bool { PhoneSettings.shared.highContrast = high }
-        if let allow = values["allowSeeking"] as? Bool { PhoneSettings.shared.allowSeeking = allow }
+        if let offline = values["offline"] as? Bool, current("offline") { PhoneSettings.shared.offline = offline }
+        // The library's choices are the watch's own: from the phone (Remote Mode), only what the watch follows of
+        // Finamp's (`RemoteLibraryOptions`); Watch Mode sends its own.
+        if !fromPhone, let album = values["albumArtists"] as? Bool {
+            PhoneSettings.shared.albumArtists = album
+        }
+        if let options = values["listOptions"] as? [String: Any] {
+            if fromPhone {
+                if current("listOptions") { LibraryFilterStore.shared.followPhone(options) }
+            } else {
+                LibraryFilterStore.shared.applyPushed(options)
+            }
+        }
         if let volume = values["volume"] as? Double { PhoneVolume.shared.pushed(volume) }
+        ThemeStore.shared.applyAccent(values["accent"])
+        // Finamp's Enable Vibration comes with its accent (`watch_accent.dart`).
+        if let vibration = (values["accent"] as? [String: Any])?["enableVibration"] as? Bool { Haptics.enabled = vibration }
+        if let system = values["systemVolume"] as? Double {
+            DeviceVolume.shared.pushed(system)
+        }
         if let airPlay = values["airPlay"] as? Bool { PhoneVolume.shared.airPlay = airPlay }
         if let route = values["outputRoute"] as? [String: Any] {
             PhoneVolume.shared.route = (route["route"] as? String ?? "", route["routeType"] as? String ?? "")
         }
-        if let favorites = values["favoriteStates"] as? [String: Bool] {
-            for (id, favorite) in favorites { FavoriteOverrides.shared.phoneReported(id, favorite) }
+        // Dated as the library's values: an older context can't put back a heart a newer push changed.
+        if values["favorites"] != nil, current("favorites") { FavoriteState.shared.applyPushed(values["favorites"]) }
+        // Finamp's own colours of covers the watch showed, pushed as Playback's are, the moment Finamp has them.
+        if let covers = values["coverColors"] as? [String: [String: Any]] {
+            for (artworkKey, colors) in covers {
+                let cover = LibraryItem(id: "", name: "", subtitle: "", artworkKey: artworkKey,
+                                        blurHash: colors["blurHash"] as? String ?? "")
+                ArtworkStore.shared.remember(ItemColors(colors), for: cover)
+            }
         }
     }
 
-    // The phone can end pages early for byte limits; only an empty page means the end.
-    // `quiet`: a reload the phone caused (not a tap) doesn't show the status under the clock.
-    func list(
-        _ type: String, parentId: String? = nil, offset: Int = 0, limit: Int = 50, quiet: Bool = false
-    ) async throws -> [LibraryItem] {
-        var args: [String: Any] = ["type": type, "offset": offset, "limit": limit]
-        if let parentId { args["parentId"] = parentId }
-        let rows = try await request("list", args, quiet: quiet)["result"]
-        guard rows is [[String: Any]] else { throw PhoneError.unexpectedReply }
-        return Self.items(from: rows)
-    }
-
-    func home(quiet: Bool = false) async throws -> HomeSections {
-        guard let sections = try await request("home", [:], quiet: quiet)["result"] as? [String: Any] else { throw PhoneError.unexpectedReply }
-        let actions = ((sections["actions"] as? [[String: Any]]) ?? []).compactMap(QuickAction.decode)
-        return HomeSections(
-            recent: Self.items(from: sections["recent"]),
-            newAlbums: Self.items(from: sections["newAlbums"]),
-            actions: actions
-        )
-    }
-
-    func search(_ query: String) async throws -> SearchResults {
-        guard let sections = try await request("search", ["query": query])["result"] as? [String: Any] else { throw PhoneError.unexpectedReply }
-        return SearchResults(
-            artists: Self.items(from: sections["artists"]),
-            performingArtists: Self.items(from: sections["performingArtists"]),
-            albums: Self.items(from: sections["albums"]),
-            playlists: Self.items(from: sections["playlists"]),
-            tracks: Self.items(from: sections["tracks"])
-        )
-    }
-
-    func output() async throws -> (route: String, routeType: String, volume: Double) {
-        guard let reply = try await request("output", [:])["result"] as? [String: Any],
-              let volume = reply["volume"] as? Double else { throw PhoneError.unexpectedReply }
-        // A fresh read of the phone's volume: what the crown goes back to if a change of it fails.
-        PhoneVolume.shared.observed(volume)
-        return (reply["route"] as? String ?? "", reply["routeType"] as? String ?? "", volume)
-    }
 
     // When the crown's newest value was set (`PhoneVolume.wanted`).
     private var wantedAt = ContinuousClock.now
@@ -275,8 +182,15 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         var outcome = PhoneActivity.Outcome.neutral
         var refusal: String?
         defer { if let retrying { PhoneActivity.shared.end(retrying, outcome) } }
+        // Remote's volume, for the source it was turned in: a send still waiting when Watch Mode comes on, or the
+        // account changes, is dropped.
+        let source = AccountStore.shared.source
         do {
             while let volume = volumes.wanted {
+                guard !WatchMode.shared.isOn, AccountStore.shared.source == source else {
+                    volumes.wanted = nil
+                    return
+                }
                 let deadline = wantedAt + ConnectionPolicy.Volume.giveUpAfter
                 guard ContinuousClock.now < deadline else {
                     WatchLog.warning("setVolume: gave up, \(ConnectionPolicy.Volume.giveUpAfter) after the newest turn")
@@ -329,6 +243,9 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
                         volumes.observed(actual)
                         if abs(actual - volume) < 0.005, volumes.wanted == volume { volumes.wanted = nil }
                     }
+                    if volumes.wanted == volume {
+                        try await waitForPhone(until: min(.now + ConnectionPolicy.Volume.retryAfterError, deadline))
+                    }
                 case .refused(let message):
                     outcome = .answered
                     refusal = message
@@ -356,6 +273,8 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
             throw CancellationError()
         } catch PhoneError.phone(let message) {
             return .refused(message)
+        } catch PhoneError.starting {
+            return .refused(PhoneError.starting.localizedDescription)
         } catch {
             return Self.mayHaveArrived(error) ? .uncertain : .failed
         }
@@ -401,8 +320,9 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         let wasReachable = WCSession.default.isReachable
         while ContinuousClock.now < until {
             if !wasReachable && WCSession.default.isReachable { return }
-            try await Task.sleep(until: min(ContinuousClock.now + ConnectionPolicy.reachabilityPoll, until), clock: .continuous)
-            if !WCSession.default.isReachable { await noteWaitingForPhone() }
+            await ReachabilitySignal.shared.wait(upTo: min(ConnectionPolicy.reachabilityPoll, until - ContinuousClock.now))
+            try Task.checkCancellation()
+            if !WCSession.default.isReachable { noteWaitingForPhone() }
         }
     }
 
@@ -415,7 +335,7 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     // Called by every loop that waits for the phone to come in reach.
     @MainActor private func noteWaitingForPhone() {
         // Only time on screen counts: off screen (wrist down, or woken in the background by an update from the
-        // phone) "not reachable" is the normal state, and on 26 Nov 2026 the restart fired there three times.
+        // phone) "not reachable" is the normal state, and the restart would fire there again and again.
         guard scene == "active" else {
             stuckLastNoted = nil
             return
@@ -434,8 +354,8 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         session.activate()
     }
 
-    // For the log: "in reach, but nothing answers" (26 Nov 2026: 43 requests in two minutes failed while the session
-    // said reachable, and only single lines showed it). Logged at the 3rd in a row, then every 10th, with when the
+    // For the log: "in reach, but nothing answers" (dozens of requests can fail in minutes while the session says
+    // reachable, and single lines don't show it). Logged at the 3rd in a row, then every 10th, with when the
     // phone was last heard on each path; and once when answers come back.
     @MainActor private var unanswered = 0
     @MainActor private var unansweredSince: Date?
@@ -443,18 +363,21 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     @MainActor private var lastLiveUpdate: Date?
     @MainActor private var lastContext: Date?
 
+    @MainActor private var lastHeard: String {
+        "last answer \(Self.ago(lastAnswer)), last live update \(Self.ago(lastLiveUpdate)), last context \(Self.ago(lastContext))"
+    }
+
     @MainActor private func noteUnanswered(_ session: WCSession) {
         if unanswered == 0 { unansweredSince = Date() }
         unanswered += 1
         guard unanswered == 3 || unanswered % 10 == 0 else { return }
-        func ago(_ date: Date?) -> String { date.map { "\(Int(-$0.timeIntervalSinceNow)) s ago" } ?? "not since launch" }
-        WatchLog.warning("connection: in reach, but \(unanswered) requests in a row got no answer, for \(Int(-(unansweredSince ?? Date()).timeIntervalSinceNow)) s (last answer \(ago(lastAnswer)), last live update \(ago(lastLiveUpdate)), last context \(ago(lastContext)); \(Self.describe(session)))")
+        WatchLog.warning("connection: in reach, but \(unanswered) requests in a row got no answer, for \(Int(-(unansweredSince ?? Date()).timeIntervalSinceNow)) s (\(lastHeard); \(Self.describe(session)))")
     }
 
     // The phone answered one of the watch's requests. Only answers count: a live update or a context shows that the
-    // phone reaches the watch, not that the watch's requests reach the phone (29 Nov 2026, 18:06-18:08: the phone's
-    // updates kept arriving while every request from the watch timed out, and each one ended "not answering", so the
-    // recovery never got past its first restart and the app never closed itself).
+    // phone reaches the watch, not that the watch's requests reach the phone (the phone's updates can keep arriving
+    // while every request from the watch times out; if each one ended "not answering", the recovery would never get
+    // past its first restart).
     @MainActor private func noteAnswered() {
         if unanswered >= 3, let since = unansweredSince {
             WatchLog.info("connection: answers again after \(unanswered) unanswered requests in \(Int(-since.timeIntervalSinceNow)) s")
@@ -466,11 +389,11 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         answers += 1
         guard notAnswering else { return }
         notAnswering = false
+        recoveryTask?.cancel()
+        recoveryTask = nil
         PhoneActivity.shared.setNotAnswering(false)
         WatchLog.info("connection: the iPhone answers again, after \(Int(-(notAnsweringSince ?? Date()).timeIntervalSinceNow)) s of not answering")
         notAnsweringSince = nil
-        // Pages that failed meanwhile load again, as when the phone comes back in reach.
-        NotificationCenter.default.post(name: .phoneBecameReachable, object: nil)
     }
 
     // MARK: In reach, but not answering (`ConnectionPolicy.Health`)
@@ -480,6 +403,7 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     @MainActor private var answers = 0
     @MainActor private var notAnswering = false
     @MainActor private var notAnsweringSince: Date?
+    @MainActor private var recoveryTask: Task<Void, Never>?
     @MainActor private var probing = false
     @MainActor private var probeWhenReached = false
     private let callObserver = CXCallObserver()
@@ -501,91 +425,68 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     // Off screen or out of reach nothing is expected to arrive: that time doesn't count.
     @MainActor private func stopCountingSilence() { silentSince = nil }
 
-    private enum Probe { case answered, unanswered, notSent }
-
     // The basic request: `nowPlaying`, which the phone answers at once without its server.
-    @discardableResult
-    @MainActor private func probe(_ reason: String) async -> Probe {
+    @MainActor private func probe(_ reason: String) async {
         let session = WCSession.default
-        guard !probing, scene == "active", session.activationState == .activated, session.isReachable else { return .notSent }
+        // Not while the watch plays by itself: the phone isn't needed then, and this state ends in closing the app.
+        guard !WatchMode.shared.isOn else { return }
+        guard !probing, scene == "active", session.activationState == .activated, session.isReachable else { return }
         probing = true
         defer { probing = false }
         let before = answers
         do {
             let reply = try await request(
                 "nowPlaying", [:], replyTimeout: ConnectionPolicy.Health.probeAnswer, quiet: true,
-                patience: .clock(.seconds(1)), probe: true)
+                patience: .clock(ConnectionPolicy.Health.probeSendWithin), probe: true)
             if let state = reply["result"] as? [String: Any] { NowPlayingStore.shared.update(from: state) }
-            return .answered
         } catch {
             // Only a basic request that went out and got nothing back counts.
-            if case PhoneError.expired = error { return .notSent }
-            guard Self.outcome(of: error) == .connectionFailed, answers == before, scene == "active", session.isReachable
-            else { return .notSent }
+            if case PhoneError.expired = error { return }
+            guard !WatchMode.shared.isOn, Self.outcome(of: error) == .connectionFailed, answers == before, scene == "active", session.isReachable
+            else { return }
             guard !notAnswering else {
                 unansweredChecks += 1
-                return .unanswered
+                return
             }
             notAnswering = true
             notAnsweringSince = Date()
             unansweredChecks = 0
             PhoneActivity.shared.setNotAnswering(true)
-            func ago(_ date: Date?) -> String { date.map { "\(Int(-$0.timeIntervalSinceNow)) s ago" } ?? "not since launch" }
-            WatchLog.warning("connection: the iPhone is in reach and not answering (\(reason); the basic request got no answer in \(ConnectionPolicy.Health.probeAnswer.ms) ms; last answer \(ago(lastAnswer)), last live update \(ago(lastLiveUpdate)), last context \(ago(lastContext)); \(Self.describe(session)))")
-            Task { @MainActor in await recover() }
-            return .unanswered
+            WatchLog.warning("connection: the iPhone is in reach and not answering (\(reason); the basic request got no answer in \(ConnectionPolicy.Health.probeAnswer.ms) ms; \(lastHeard); \(Self.describe(session)))")
+            recoveryTask?.cancel()
+            recoveryTask = Task { @MainActor in await recover() }
         }
     }
 
     // Recovery while not answering. What is known to end it is a fresh status update from the watch to the iPhone
     // (Finamp leaving the front and returning; a notification), which an app can't send; so the session is activated
-    // again (decision 70's restart, here for "in reach, no answers"), the basic request keeps asking, and a command
-    // tapped meanwhile is held back (`holdBack`). The user is told nothing beyond the sign under the clock (yalit,
-    // 27 Nov 2026: no instruction on screen).
+    // again, the basic request keeps asking, and a command tapped meanwhile is held back (`holdBack`). The user is
+    // told nothing beyond the sign under the clock.
     @MainActor private func recover() async {
         let session = WCSession.default
         var attempts = 0
         func activateAgain() {
             attempts += 1
-            WatchLog.info("connection: recovery: activating the session again (\(attempts) of \(ConnectionPolicy.Health.reconnectAttempts))")
+            WatchLog.info("connection: recovery: activating the session again (\(attempts))")
             session.delegate = self
             session.activate()
         }
         activateAgain()
-        while notAnswering {
+        while notAnswering, !Task.isCancelled, !WatchMode.shared.isOn {
             try? await Task.sleep(for: ConnectionPolicy.Health.probeEvery)
-            guard notAnswering else { break }
+            guard notAnswering, !Task.isCancelled, !WatchMode.shared.isOn else { break }
             // Only a basic request that went out and came back empty counts: not time off screen or out of reach.
-            // Every such request counts, not only this loop's own (27 Nov 2026 05:35-05:39: with the wrist raised
-            // for a few seconds at a time, this loop's checks were all skipped, off screen or behind another check,
-            // and the app never got past the first restart in four minutes).
+            // Every such request counts, not only this loop's own: with the wrist raised for a few seconds at a
+            // time, this loop's checks are all skipped, off screen or behind another check, and the app would never
+            // get past the first restart.
             await probe("still not answering")
-            guard notAnswering, scene == "active" else { continue }
-            if unansweredChecks >= ConnectionPolicy.Health.closeAfterUnanswered {
-                await closeAsLastResort(unansweredChecks, attempts: attempts)
-                return
-            }
-            if attempts < min(1 + unansweredChecks / 2, ConnectionPolicy.Health.reconnectAttempts) { activateAgain() }
+            guard notAnswering, !Task.isCancelled, !WatchMode.shared.isOn, scene == "active" else { continue }
+            if attempts < 1 + unansweredChecks / 2 { activateAgain() }
         }
     }
 
     // Basic requests unanswered since the state began, whoever sent them.
     @MainActor private var unansweredChecks = 0
-
-    // Nothing brought the phone back: say so, and close. An answer arriving during the notice calls it off.
-    @MainActor private func closeAsLastResort(_ unanswered: Int, attempts: Int) async {
-        let notice = String(localized: "Couldn't reach your iPhone. Closing Finamp.")
-        WatchLog.warning("connection: last resort: closing the app (not answering for \(Int(-(notAnsweringSince ?? Date()).timeIntervalSinceNow)) s, \(unanswered) basic requests unanswered, the session activated again \(attempts) times)")
-        PhoneMessage.shared.text = notice
-        WatchLog.shared.flush()
-        try? await Task.sleep(for: ConnectionPolicy.Health.closingNoticeFor)
-        guard notAnswering else {
-            if PhoneMessage.shared.text == notice { PhoneMessage.shared.text = nil }
-            WatchLog.info("connection: last resort called off, the iPhone answered")
-            return
-        }
-        exit(0)
-    }
 
     // A command while the phone isn't answering: not sent; the sign under the clock is all that shows.
     @MainActor private func holdBack(_ method: String) -> Bool {
@@ -606,6 +507,7 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     }
 
     @MainActor private func phoneReachedAgain() {
+        PhoneUpdates.shared.mayHaveChanged()
         if restartedWhileStuck {
             WatchLog.info("connection: reachable again \(stuckFor.ms) ms after it got stuck")
         }
@@ -620,24 +522,6 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         }
     }
 
-    // The phone checks the action name against its current index after reordering.
-    func runQuickAction(_ index: Int, action: String) async throws {
-        _ = try await request("quickAction", ["index": index, "action": action])
-    }
-
-    func shuffleAll() async throws {
-        _ = try await request("shuffleAll", [:])
-    }
-
-    func refreshNowPlaying() async throws {
-        if let state = try await request("nowPlaying", [:])["result"] as? [String: Any] {
-            NowPlayingStore.shared.update(from: state)
-        }
-    }
-
-    func control(_ action: String) async throws {
-        _ = try await request("control", ["action": action])
-    }
 
     // MARK: Play and pause from the watch's play button
 
@@ -671,12 +555,15 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     private func sendPlayIntents() async {
         // The status shows from the first failure until a press gets through or is given up.
         var failing: Int?
-        defer { if let failing { PhoneActivity.shared.end(failing, .connectionFailed) } }
+        var outcome = PhoneActivity.Outcome.neutral
+        var refusal: String?
+        defer { if let failing { PhoneActivity.shared.end(failing, outcome) } }
         while let (playing, entry) = wantedPlaying {
             let seq = playSeq
             let deadline = wantedPlayingAt + ConnectionPolicy.PlayIntent.giveUpAfter
             // Made for a track that's no longer playing: dropped (the watch already shows the new one's state).
             guard NowPlayingStore.shared.nowPlaying.queueEntryID == entry else {
+                outcome = .neutral
                 wantedPlaying = nil
                 return
             }
@@ -684,6 +571,7 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
                 WatchLog.warning("setPlaying: gave up, \(ConnectionPolicy.PlayIntent.giveUpAfter) after the newest press")
                 wantedPlaying = nil
                 NowPlayingStore.shared.pressGaveUp()
+                if outcome == .answered, let refusal { PhoneMessage.shared.text = refusal }
                 return
             }
             do {
@@ -692,284 +580,158 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
                 let left = deadline - .now
                 let args: [String: Any] = ["playing": playing, "seq": seq, "launch": playLaunch, "queueEntryId": entry]
                 let reply = try await request("setPlaying", args, replyTimeout: min(ConnectionPolicy.PlayIntent.answerWithin, left),
-                                              patience: .clock(left), holdBack: false)
-                // Only a full answer to this press counts; anything else is sent again.
+                                              quiet: true, patience: .clock(left), holdBack: false)
+                // Only an answer naming this press counts; anything else is sent again.
                 guard let answer = reply["result"] as? [String: Any], answer["seq"] as? Int == seq else {
                     throw PhoneError.unexpectedReply
                 }
                 NowPlayingStore.shared.pressAnswered(seq, state: answer["state"] as? [String: Any])
+                outcome = .answered
+                refusal = nil
                 if let token = failing { PhoneActivity.shared.end(token, .answered); failing = nil }
                 if playSeq == seq { wantedPlaying = nil }
+            } catch is CancellationError {
+                outcome = .neutral
+                wantedPlaying = nil
+                return
             } catch {
+                // The phone answered: a refusal of its own, or "still starting".
+                switch error {
+                case PhoneError.phone, PhoneError.starting:
+                    outcome = .answered
+                    refusal = error.localizedDescription
+                default:
+                    outcome = .connectionFailed
+                    refusal = nil
+                }
                 if failing == nil { failing = PhoneActivity.shared.begin() }
                 // A newer press goes at once; the same one again after a pause (the phone applies it only once).
-                if playSeq == seq, ContinuousClock.now + ConnectionPolicy.PlayIntent.retryAfterError < deadline {
-                    try? await Task.sleep(for: ConnectionPolicy.PlayIntent.retryAfterError)
+                if playSeq == seq {
+                    try? await Task.sleep(until: min(ContinuousClock.now + ConnectionPolicy.PlayIntent.retryAfterError, deadline), clock: .continuous)
                 }
             }
         }
     }
 
-    // The phone drops it if `queueEntry` is no longer playing.
-    func seek(to position: Double, in queueEntry: String) async throws {
-        _ = try await request("seek", ["position": position, "queueEntryId": queueEntry])
-    }
-
-    func queue(quiet: Bool = false) async throws -> [LibraryItem] {
-        Self.items(from: try await request("queue", [:], quiet: quiet)["result"])
-    }
-
-    // Return the phone's authoritative state for optimistic UI updates.
-    func setFavorite(_ id: String, _ favorite: Bool) async throws -> Bool {
-        guard let result = try await request("favorite", ["id": id, "favorite": favorite])["result"] as? Bool else {
-            throw PhoneError.unexpectedReply
-        }
-        return result
-    }
-
-    // Send download request, repeating with answers as needed.
-    func download(_ id: String, answers: [String: Any] = [:]) async throws -> DownloadReply {
-        let reply = try await request("download", answers.merging(["id": id]) { _, new in new })["result"]
-            as? [String: Any] ?? [:]
-        switch reply["ask"] as? String {
-        case "transcode":
-            return .ask(.transcode(transcodedLabel: reply["transcodedLabel"] as? String ?? String(localized: "Transcoded")))
-        case "location":
-            let locations = ((reply["locations"] as? [[String: Any]]) ?? []).compactMap { row -> DownloadLocationChoice? in
-                guard let id = row["id"] as? String else { return nil }
-                return DownloadLocationChoice(id: id, name: row["name"] as? String ?? id)
-            }
-            return .ask(.location(locations))
-        case "confirm":
-            return .ask(.confirm(message: reply["message"] as? String ?? String(localized: "Download?")))
-        default:
-            switch reply["status"] as? String {
-            case "alreadyDownloaded": return .alreadyDownloaded
-            case "downloading": return .downloading
-            default: throw PhoneError.unexpectedReply
-            }
-        }
-    }
-
-    // False means queued until the phone is foregrounded, for up to two minutes.
-    func showOutputPicker() async throws -> Bool {
-        try await request("showOutputPicker", [:])["result"] as? String == "shown"
-    }
-
-    // A setting an older phone doesn't send stays nil: its switch stays off and disabled, as before it's known.
-    func settings() async throws -> (transcoding: Bool, offline: Bool, highContrast: Bool?, allowSeeking: Bool?) {
-        guard let result = try await request("settings", [:])["result"] as? [String: Any] else {
-            throw PhoneError.unexpectedReply
-        }
-        return (result["transcoding"] as? Bool ?? false, result["offline"] as? Bool ?? false,
-                result["highContrast"] as? Bool, result["allowSeeking"] as? Bool)
-    }
-
-    func setSetting(_ name: String, _ enabled: Bool) async throws -> ReloadQuestion? {
-        let reply = try await request("setSetting", ["name": name, "enabled": enabled])["result"] as? [String: Any]
-        guard let question = reply?["reload"] as? String else { return nil }
-        return ReloadQuestion(
-            text: question,
-            button: reply?["reloadButton"] as? String ?? "",
-            archive: reply?["archive"] as? Bool ?? false
-        )
-    }
-
-    func reloadQueue(archive: Bool) async throws {
-        _ = try await request("reloadQueue", ["archive": archive])
-    }
-
-    func artistInfo(_ id: String) async throws -> ArtistInfo {
-        guard let reply = try await request("artistInfo", ["id": id])["result"] as? [String: Any] else { throw PhoneError.unexpectedReply }
-        if let favorite = reply["favorite"] as? Bool {
-            FavoriteOverrides.shared.phoneReported(id, favorite)
-        }
-        return ArtistInfo(
-            tracks: reply["tracks"] as? Int ?? 0,
-            albums: reply["albums"] as? Int ?? 0,
-            favorite: reply["favorite"] as? Bool ?? false,
-            downloaded: reply["downloaded"] as? Bool ?? false,
-            downloadLock: reply["downloadLock"] as? String,
-            sections: reply["sections"] as? [String] ?? ["albums", "appearsOn"]
-        )
-    }
-
-    // Finamp's playlist menu for a track: its heart, every playlist, and which of them is known to hold it.
-    // `color`: the track's cover colour (ARGB), which Finamp themes the menu with.
-    func playlistMenu(_ id: String) async throws
-        -> (favorite: Bool, playlists: [LibraryItem], included: Set<String>, color: Int?) {
-        guard let reply = try await request("playlistMenu", ["id": id])["result"] as? [String: Any] else {
-            throw PhoneError.unexpectedReply
-        }
-        let rows = reply["playlists"] as? [[String: Any]] ?? []
-        let included = Set(rows.filter { $0["included"] as? Bool == true }.compactMap { $0["id"] as? String })
-        let color = (reply["color"] as? NSNumber)?.intValue
-        return (reply["favorite"] as? Bool ?? false, Self.items(from: rows), included, color)
-    }
-
-    // Adds the track to a playlist or takes it out; answers whether the playlist now holds it.
-    func playlistToggle(_ id: String, playlistId: String, add: Bool) async throws -> Bool {
-        guard let result = try await request("playlistToggle", ["id": id, "playlistId": playlistId, "add": add])["result"]
-            as? Bool else { throw PhoneError.unexpectedReply }
-        return result
-    }
-
-    // Deletes a download from the phone; answers Finamp's message, nil if it wasn't downloaded.
-    func deleteDownload(_ id: String) async throws -> String? {
-        let reply = try await request("deleteDownload", ["id": id])["result"] as? [String: Any] ?? [:]
-        return reply["message"] as? String
-    }
-
-    func downloadState(_ id: String) async throws -> (downloaded: Bool, lock: String?) {
-        guard let reply = try await request("downloadState", ["id": id])["result"] as? [String: Any] else { throw PhoneError.unexpectedReply }
-        return (reply["downloaded"] as? Bool ?? false, reply["downloadLock"] as? String)
-    }
-
-    // Favourite Tracks loads in pages; this is the whole list's length.
-    func favoritesCount() async throws -> Int {
-        guard let count = try await request("favoritesCount", [:])["result"] as? Int else { throw PhoneError.unexpectedReply }
-        return count
-    }
-
-    func skipTo(id: String) async throws {
-        _ = try await request("control", ["action": "skipTo", "id": id])
-    }
-
-    func play(
-        _ type: String,
-        parentId: String? = nil,
-        startId: String? = nil,
-        shuffle: Bool = false,
-        extra: [String: Any] = [:]
-    ) async throws {
-        var args: [String: Any] = extra.merging(["type": type, "shuffle": shuffle]) { _, new in new }
-        if let parentId { args["parentId"] = parentId }
-        if let startId { args["startId"] = startId }
-        _ = try await request("play", args)
-    }
-
-    // One item's row, e.g. the playing track's album before Playback opens its page.
-    func item(_ id: String) async throws -> LibraryItem {
-        let reply = try await request("item", ["id": id])
-        guard let item = Self.items(from: [reply["result"]].compactMap { $0 }).first else { throw PhoneError.unexpectedReply }
-        return item
-    }
-
-    private static func items(from rows: Any?) -> [LibraryItem] {
-        ((rows as? [[String: Any]]) ?? []).compactMap { row in
-            guard let id = row["id"] as? String else { return nil }
-            if let favorite = row["favorite"] as? Bool {
-                FavoriteOverrides.shared.phoneReported(id, favorite)
-            }
-            return LibraryItem(
-                id: id,
-                name: row["name"] as? String ?? "",
-                subtitle: row["subtitle"] as? String ?? "",
-                artworkKey: row["artworkKey"] as? String ?? "",
-                kind: row["kind"] as? String ?? "",
-                duration: row["duration"] as? Double ?? 0,
-                year: row["year"] as? Int ?? 0,
-                releaseDate: row["releaseDate"] as? String ?? "",
-                trackCount: row["trackCount"] as? Int ?? 0,
-                blurHash: row["blurHash"] as? String ?? "",
-                artistID: row["artistId"] as? String ?? "",
-                favorite: row["favorite"] as? Bool ?? false,
-                downloaded: row["downloaded"] as? Bool ?? false,
-                downloadLock: row["downloadLock"] as? String,
-                artists: LibraryItem.artists(from: row["artists"])
-            )
-        }
-    }
-
-    func playTracks(index: Int, startId: String) async throws {
-        _ = try await request("play", ["type": "tracks", "index": index, "startId": startId])
-    }
-
-    // Keys are <id>-<size>; absent from both covers and missing means retry.
-    func artworks(_ requests: [(id: String, size: Int)]) async throws -> (covers: [String: Data], missing: Set<String>) {
-        let reply = try await request("artworks", ["items": requests.map { ["id": $0.id, "size": $0.size] }])
-        return (reply["artworks"] as? [String: Data] ?? [:], Set(reply["missing"] as? [String] ?? []))
-    }
 
     // Every wait and timeout here comes from `ConnectionPolicy`.
-    private func request(
-        _ method: String, _ args: [String: Any], replyTimeout: Duration? = nil, quiet: Bool = false,
-        patience override: ConnectionPolicy.Patience? = nil, probe: Bool = false, holdBack mayHoldBack: Bool = true
-    ) async throws -> [String: Any] {
-        let replyTimeout = replyTimeout ?? ConnectionPolicy.Reply.timeout(for: method)
+    private lazy var scheduler = Scheduler { [weak self] in
         let session = WCSession.default
-        let (byKind, shown) = ConnectionPolicy.patience(method)
-        let patience = override ?? byKind
-        let token = shown && !quiet ? PhoneActivity.shared.begin() : nil
-        var outcome = PhoneActivity.Outcome.neutral
-        defer {
-            // Any reply shows the connection works, shown request or not.
-            if outcome == .answered { PhoneActivity.shared.answered() }
-            if let token { PhoneActivity.shared.end(token, outcome) }
+        if session.activationState == .activated && session.isReachable { return true }
+        self?.noteWaitingForPhone()
+        return false
+    }
+
+    func sourceChanged() {
+        scheduler.cancelReads()
+        guard WatchMode.shared.isOn else { return }
+        scheduler.cancelRemote()
+        stopCountingSilence()
+        guard notAnswering else { return }
+        notAnswering = false
+        notAnsweringSince = nil
+        unansweredChecks = 0
+        recoveryTask?.cancel()
+        recoveryTask = nil
+        PhoneActivity.shared.setNotAnswering(false)
+    }
+
+    func request(
+        _ method: String, _ args: [String: Any], replyTimeout: Duration? = nil, quiet: Bool = false,
+        patience override: ConnectionPolicy.Patience? = nil, probe: Bool = false, holdBack mayHoldBack: Bool = true,
+        onWatch: Bool = false, priority requested: Priority? = nil
+    ) async throws -> [String: Any] {
+        let priority = probe ? Priority.probe : (requested ?? ConnectionPolicy.priority(method))
+        let patience = override ?? ConnectionPolicy.patience(method, priority: priority)
+        let timeout = replyTimeout ?? ConnectionPolicy.Reply.timeout(for: method)
+        let source = AccountStore.shared.source
+        // A queue change invalidates even a still-running request with the very same offset.
+        let queue = method == "queue" ? QueueCache.currentKey : []
+        let local = WatchMode.shared.isOn || onWatch
+        // The watch's own library choices go with every request to the phone, which lists by them: taken now, before
+        // the scheduler compares requests, so a request joins another only when it would list the same.
+        var args = args
+        if !local {
+            args["library"] = RemoteLibraryOptions.shared.sent
+            // The account it is for: the phone refuses a request for another, which would act for that one.
+            if let account = AccountStore.shared.account, !account.isEmpty { args["account"] = account }
         }
+        let context = Scheduler.Context(source: source, local: local, probe: probe, timeout: timeout, queue: queue)
+        let deadline: ContinuousClock.Instant? = switch patience {
+        case .clock(let limit): .now + limit
+        case .awake: nil
+        }
+        return try await scheduler.run(method, args, context: context, priority: priority,
+                                       quiet: quiet, deadline: deadline) { [self] in
+            guard AccountStore.shared.source == source else { throw CancellationError() }
+            let reply = try await exchange(method, args, replyTimeout: timeout, patience: patience,
+                                           notAfter: deadline, probe: probe, mayHoldBack: mayHoldBack, local: local)
+            guard AccountStore.shared.source == source else { throw CancellationError() }
+            return reply
+        }
+    }
+
+    private func exchange(
+        _ method: String, _ args: [String: Any], replyTimeout: Duration, patience: ConnectionPolicy.Patience,
+        notAfter: ContinuousClock.Instant?, probe: Bool, mayHoldBack: Bool, local: Bool
+    ) async throws -> [String: Any] {
+        let session = WCSession.default
+        if let notAfter, ContinuousClock.now >= notAfter { throw PhoneError.expired }
         // Commands (the ones that wait by the clock) are held back while the phone isn't answering.
-        if case .clock = patience, !probe, mayHoldBack, await holdBack(method) {
-            outcome = .connectionFailed
+        if local { return try await WatchModeHelper.shared.handle(method, args) }
+        if case .clock = patience, !probe, mayHoldBack, holdBack(method) {
             throw PhoneError.notAnswering
         }
         let start = ContinuousClock.now
-        // A command carries its deadline to the moment it's handed to WatchConnectivity.
-        let notAfter: ContinuousClock.Instant? = switch patience {
-        case .clock(let limit): start + limit
-        case .awake: nil
-        }
         var awake = Duration.zero
         var last = start
         // Activation and reachability arrive asynchronously after launch, and come back after a dropout.
         waiting: while session.activationState != .activated || !session.isReachable {
+            if WatchMode.shared.isOn { throw CancellationError() }
             switch patience {
             case .awake(let limit): if awake >= limit { break waiting }
             case .clock: if let notAfter, ContinuousClock.now >= notAfter { break waiting }
             }
-            try await Task.sleep(for: ConnectionPolicy.reachabilityPoll)
+            await ReachabilitySignal.shared.wait(upTo: ConnectionPolicy.reachabilityPoll)
+            try Task.checkCancellation()
             let now = ContinuousClock.now
             awake += min(now - last, ConnectionPolicy.maxAwakeStep)
             last = now
-            await noteWaitingForPhone()
+            noteWaitingForPhone()
         }
         let waited = ContinuousClock.now - start
         guard session.activationState == .activated, session.isReachable else {
-            WatchLog.warning("\(method): phone not reachable after \(waited.ms) ms (\(Self.describe(session)))")
-            outcome = .connectionFailed
             throw PhoneError.notReachable
         }
-        if let notAfter, ContinuousClock.now >= notAfter {
-            WatchLog.warning("\(method): not sent, \(waited.ms) ms after it was asked for")
-            outcome = .connectionFailed
-            throw PhoneError.expired
-        }
+        if let notAfter, ContinuousClock.now >= notAfter { throw PhoneError.expired }
 
-        if !probe { await noteSent() }
+        if !probe { noteSent() }
         // A reply that never comes must still end in an error, not in endless placeholders
         let number = SentNumber()
+        // A source switch cancels the old page, and Watch Mode coming on cancels a command still waiting for its reply
+        // (`sourceChanged`). Never replay a write against the local player.
         do {
             let reply = try await withThrowingTaskGroup(of: [String: Any].self) { group in
                 group.addTask { try await Self.send(method, args, notAfter: notAfter, number: number) }
                 group.addTask {
-                    try await Task.sleep(for: replyTimeout)
+                    let limit = ContinuousClock.now + replyTimeout
+                    let deadline = method == "setPlaying" || method == "setVolume" ? min(limit, notAfter ?? limit) : limit
+                    try await Task.sleep(until: deadline, clock: .continuous)
                     throw PhoneError.noAnswer
                 }
                 defer { group.cancelAll() }
                 return try await group.next()!
             }
             WatchLog.fine("\(method) #\(number.value): ok in \((ContinuousClock.now - start).ms) ms (waited \(waited.ms) ms)")
-            outcome = .answered
-            await noteAnswered()
+            noteAnswered()
             return reply
         } catch {
-            let level = error is CancellationError ? WatchLog.fine : WatchLog.warning
-            level("\(method) #\(number.value): \(Self.describe(error)) after \((ContinuousClock.now - start).ms) ms (waited \(waited.ms) ms, \(Self.describe(session)))")
-            outcome = Self.outcome(of: error)
+            let outcome = Self.outcome(of: error)
             if outcome == .answered {
-                await noteAnswered()
+                noteAnswered()
             } else if outcome == .connectionFailed, session.isReachable {
                 // Sent, the phone in reach, and still nothing came back.
-                await noteUnanswered(session)
+                noteUnanswered(session)
             }
             throw error
         }
@@ -979,16 +741,14 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     static func isConnectionFailure(_ error: Error) -> Bool { outcome(of: error) == .connectionFailed }
 
     // What a failed request says about the connection (`PhoneActivity`).
-    private static func outcome(of error: Error) -> PhoneActivity.Outcome {
+    static func outcome(of error: Error) -> PhoneActivity.Outcome {
         switch error {
-        case PhoneError.notReachable, PhoneError.noAnswer:
+        // Not sent, or sent and not answered.
+        case PhoneError.notReachable, PhoneError.noAnswer, PhoneError.expired, PhoneError.notAnswering:
             return .connectionFailed
         // The phone answered: an error of its own, or a reply the watch didn't expect.
-        case PhoneError.phone, PhoneError.serverUnreachable, PhoneError.unexpectedReply:
+        case PhoneError.phone, PhoneError.serverUnreachable, PhoneError.starting, PhoneError.unexpectedReply:
             return .answered
-        // Not sent: the phone wasn't in reach in time.
-        case PhoneError.expired, PhoneError.notAnswering:
-            return .connectionFailed
         case let error as WCError:
             switch error.code {
             case .notReachable, .messageReplyTimedOut, .messageReplyFailed, .deliveryFailed, .transferTimedOut,
@@ -1004,13 +764,14 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     }
 
     // For the log: the kind of failure, never its text (a phone message can hold names).
-    private static func describe(_ error: Error) -> String {
+    static func describe(_ error: Error) -> String {
         switch error {
         case let error as PhoneError:
             switch error {
             case .notReachable: return "not reachable"
             case .phone: return "phone error"
             case .serverUnreachable: return "server unreachable"
+            case .starting: return "Finamp still starting"
             case .noAnswer: return "no answer"
             case .unexpectedReply: return "unexpected reply"
             case .expired: return "not sent in time"
@@ -1023,43 +784,62 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         }
     }
 
+    // For the log: how long ago the phone was last heard on one path.
+    private static func ago(_ date: Date?) -> String { date.map { "\(Int(-$0.timeIntervalSinceNow)) s ago" } ?? "not since launch" }
+
     nonisolated private static func describe(_ session: WCSession) -> String {
-        "session \(session.activationState.rawValue), reachable \(session.isReachable), scene \(shared.scene)"
+        "session \(session.activationState.rawValue), reachable \(session.isReachable), scene \(scene)"
     }
 
     // For the log: where the app is (active, inactive, background), as SwiftUI last reported it. A request can wait or
     // fail while the app runs off screen, and the same line means something else there.
-    private let sceneLock = NSLock()
-    private var sceneName = "starting"
+    // Read from WatchConnectivity's own threads too (`describe`), so behind a lock.
+    nonisolated private static let sceneLock = NSLock()
+    nonisolated(unsafe) private static var sceneName = "starting"
     @MainActor func noteScene(_ name: String) {
-        sceneLock.lock()
-        sceneName = name
-        sceneLock.unlock()
+        Self.sceneLock.lock()
+        let before = Self.sceneName
+        Self.sceneName = name
+        Self.sceneLock.unlock()
+        // Back on screen (not the launch itself): the lists and pages shown ask again.
+        if name == "active", before != "active", before != "starting" { PhoneUpdates.shared.mayHaveChanged() }
         if name != "active" { stopCountingSilence() }
         if name == "inactive" || name == "background" { closeWhileOffScreen() }
+        // On screen with a session that never finished activating (an app woken in the background can stay without
+        // one for hours, until a relaunch): `Recovery.closeAfter` ends it; this line names it.
+        if name == "active", WCSession.isSupported(), WCSession.default.activationState != .activated {
+            WatchLog.warning("connection: on screen and the session not activated, \((ContinuousClock.now - launchedAt).ms) ms after launch (\(Self.describe(WCSession.default)))")
+        }
     }
 
     // In reach and not answering, and the wrist went down: close now, while nothing is on screen, so the next time
-    // Finamp is opened it starts fresh. On 27 Nov 2026 (05:34:21) a fresh start answered within 4 s, and nothing
-    // else has ever ended this state; it never ended by itself (05:35-05:39). No notice: the screen is off (yalit,
-    // 27 Nov 2026: "close while the wrist down").
+    // Finamp is opened it starts fresh. After an iPhone restart a session can stay silent for hours, and on devices
+    // only a relaunch has ended it. Only on firm evidence: a second basic request unanswered after the session was
+    // activated again (`ConnectionPolicy.Health.closeAfterUnanswered`; one unanswered request alone has been a false
+    // alarm), or a connection still out of reach after its restart. Never in Watch Mode, never with the screen on, so
+    // the user never sees it close. No notice: the screen is off.
     @MainActor private func closeWhileOffScreen() {
-        guard notAnswering else { return }
-        WatchLog.warning("connection: closing while off screen (not answering for \(Int(-(notAnsweringSince ?? Date()).timeIntervalSinceNow)) s, \(unansweredChecks) basic requests unanswered)")
-        WatchLog.shared.flush()
+        let stuck = restartedWhileStuck && stuckFor >= ConnectionPolicy.Recovery.closeAfter && !WCSession.default.isReachable
+        let silent = notAnswering && unansweredChecks >= ConnectionPolicy.Health.closeAfterUnanswered
+        guard silent || stuck, !WatchMode.shared.isOn else { return }
+        WatchLog.warning(notAnswering
+            ? "connection: closing while off screen (not answering for \(Int(-(notAnsweringSince ?? Date()).timeIntervalSinceNow)) s, \(unansweredChecks) basic requests unanswered)"
+            : "connection: closing while off screen (not reachable for \(stuckFor.ms) ms of waiting, restarted once; \(Self.describe(WCSession.default)))")
+        WatchLog.shared.flush(wait: true)
         exit(0)
     }
-    private var scene: String {
+    nonisolated private static var scene: String {
         sceneLock.lock()
         defer { sceneLock.unlock() }
         return sceneName
     }
+    private var scene: String { Self.scene }
 
     // For the log: every request handed to WatchConnectivity carries the next number ("n"), in the order they are
     // handed over, so Finamp on the iPhone can log which never arrived.
-    private static let numberLock = NSLock()
-    private static var lastNumber = 0
-    private final class SentNumber: @unchecked Sendable { var value = 0 }
+    nonisolated private static let numberLock = NSLock()
+    nonisolated(unsafe) private static var lastNumber = 0
+    nonisolated private final class SentNumber: @unchecked Sendable { var value = 0 }
 
     nonisolated private static func send(
         _ method: String, _ args: [String: Any], notAfter: ContinuousClock.Instant? = nil, number: SentNumber
@@ -1080,8 +860,9 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
                     ["method": method, "args": args, "n": lastNumber],
                     replyHandler: { reply in
                         if let message = reply["error"] as? String {
-                            gate.finish(.failure(reply["code"] as? String == "server"
-                                ? PhoneError.serverUnreachable : PhoneError.phone(message)))
+                            let code = reply["code"] as? String
+                            gate.finish(.failure(code == "server" ? PhoneError.serverUnreachable
+                                : code == "starting" ? PhoneError.starting : PhoneError.phone(message)))
                         } else {
                             gate.finish(.success(reply))
                         }
@@ -1096,6 +877,7 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        defer { ReachabilitySignal.shared.fire() }
         if let error {
             WatchLog.warning("session activation failed: \((error as NSError).domain) \((error as NSError).code)")
         } else {
@@ -1106,17 +888,32 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
     // The phone's live updates: it sends one at a time and waits for this empty reply before the next (`WatchBridge`).
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         replyHandler([:])
-        self.session(session, didReceiveMessage: message)
-    }
-
-    // An update sent without asking for a reply (a Finamp from before the phone confirmed its updates).
-    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        // A download the iPhone is fetching or sending is still moving (`WatchBridge`'s file relay): not a push.
+        if let description = message["watchFileProgress"] as? String {
+            DispatchQueue.main.async { DownloadStore.shared.phoneProgress(description) }
+            return
+        }
         WatchLog.fine("push: \(message.keys.sorted().joined(separator: ", "))")
         DispatchQueue.main.async {
             // Not an answer: it doesn't end "not answering" (`noteAnswered`).
             self.lastLiveUpdate = Date()
             self.apply(message)
         }
+    }
+
+    // A downloaded file the iPhone fetched for the watch: moved into place before returning, as WatchConnectivity
+    // deletes it then.
+    nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        guard let description = file.metadata?["watchFile"] as? String else { return }
+        let size = DownloadStore.keep(file.fileURL, as: description)
+        DispatchQueue.main.async { DownloadStore.shared.phoneSent(description, size: size) }
+    }
+
+    // A download the iPhone couldn't fetch or send (queued by WatchConnectivity, so it arrives even after a drop).
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        guard let description = userInfo["watchFile"] as? String, let detail = userInfo["failed"] as? String else { return }
+        let retry = userInfo["retry"] as? Bool ?? false
+        DispatchQueue.main.async { DownloadStore.shared.phoneFailed(description, detail: detail, retry: retry) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
@@ -1128,22 +925,17 @@ final class PhoneConnection: NSObject, WCSessionDelegate {
         }
     }
 
-    // Post notification when phone becomes reachable to retry failed loads.
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
-        WatchLog.info("reachable \(session.isReachable)")
+        WatchLog.fine("reachable \(session.isReachable)")
+        ReachabilitySignal.shared.fire()
         guard session.isReachable else {
             DispatchQueue.main.async { self.stopCountingSilence() }
             return
         }
         DispatchQueue.main.async {
             self.phoneReachedAgain()
-            NotificationCenter.default.post(name: .phoneBecameReachable, object: nil)
         }
     }
-}
-
-extension Notification.Name {
-    static let phoneBecameReachable = Notification.Name("phoneBecameReachable")
 }
 
 // Resumes continuation exactly once on reply, error, or cancellation.
@@ -1174,10 +966,6 @@ nonisolated private final class ReplyGate: @unchecked Sendable {
     }
 }
 
-extension Duration {
-    var ms: Int64 { components.seconds * 1000 + components.attoseconds / 1_000_000_000_000_000 }
-}
-
 // Phone calls, as the watch sees them (CallKit's observer: only that a call rings, connects and ends, never who).
 // After one ends the connection is checked at once (`ConnectionPolicy.Health.probeAfterCall`).
 extension PhoneConnection: CXCallObserverDelegate {
@@ -1186,5 +974,76 @@ extension PhoneConnection: CXCallObserverDelegate {
         WatchLog.info("phone call \(state) (\(Self.describe(WCSession.default)))")
         guard call.hasEnded else { return }
         DispatchQueue.main.async { self.callEnded() }
+    }
+}
+
+// What the phone holds may have changed while the watch wasn't looking: the watch came back on screen, or the phone back
+// in reach. Lists and pages on screen ask again, quietly (`refreshOnPhoneUpdate`); a heart changes live
+// (`FavoriteState`) and anything else (a new album, a renamed playlist) on the next look.
+@MainActor @Observable
+final class PhoneUpdates {
+    static let shared = PhoneUpdates()
+    private(set) var generation = 0
+
+    func mayHaveChanged() { generation += 1 }
+}
+
+extension View {
+    // Runs `refresh` once each time `PhoneUpdates` counts a possible change, when shown then or when next shown; never
+    // for the first load, which the page does itself.
+    func refreshOnPhoneUpdate(_ refresh: @escaping () async -> Void) -> some View {
+        modifier(PhoneUpdateRefresh(refresh: refresh))
+    }
+}
+
+private struct PhoneUpdateRefresh: ViewModifier {
+    let refresh: () async -> Void
+    @State private var seen = PhoneUpdates.shared.generation
+
+    func body(content: Content) -> some View {
+        content.task(id: PhoneUpdates.shared.generation) {
+            let now = PhoneUpdates.shared.generation
+            guard now != seen else { return }
+            seen = now
+            await refresh()
+        }
+    }
+}
+
+// Wakes the requests waiting for the phone (`PhoneConnection.send`, `waitForPhone`) as soon as WatchConnectivity says
+// the session activated or its reachability changed, instead of each checking many times a second.
+nonisolated final class ReachabilitySignal: @unchecked Sendable {
+    static let shared = ReachabilitySignal()
+    private let lock = NSLock()
+    private var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
+
+    func fire() {
+        lock.lock()
+        let woken = waiting
+        waiting = [:]
+        lock.unlock()
+        for continuation in woken.values { continuation.resume() }
+    }
+
+    // Returns when fired, or after `limit`, whichever comes first.
+    func wait(upTo limit: Duration) async {
+        guard limit > .zero else { return }
+        let id = UUID()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            lock.lock()
+            waiting[id] = continuation
+            lock.unlock()
+            Task.detached { [self] in
+                try? await Task.sleep(for: limit)
+                resume(id)
+            }
+        }
+    }
+
+    private func resume(_ id: UUID) {
+        lock.lock()
+        let continuation = waiting.removeValue(forKey: id)
+        lock.unlock()
+        continuation?.resume()
     }
 }

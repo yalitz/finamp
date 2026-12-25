@@ -6,16 +6,6 @@ struct CollectionView: View {
     let onPlay: () -> Void
     @State private var pager: Pager
     @Environment(\.openLibraryDestination) private var open
-    // Refresh on appear; parent download can change lock state.
-    @State private var downloadState: (downloaded: Bool, lock: String?)?
-    // Favourite Tracks: the whole list's length, from the phone (the list itself loads in pages).
-    @State private var favoritesTotal: Int?
-    // The collection again from the phone, after the playlist menu changed it.
-    @State private var latest: LibraryItem?
-    // The track total shows the count, or after a tap the total time, and back (`trackTotal`). Back on the count once
-    // the page is left.
-    @State private var showsDuration = false
-    @Environment(\.scenePhase) private var scenePhase
 
     init(collection: LibraryItem, type: String, onPlay: @escaping () -> Void) {
         self.collection = collection
@@ -34,68 +24,69 @@ struct CollectionView: View {
                 List {
                     header([])
                         .clearListRow()
-                    tracksSection { SkeletonTrackRows(count: 4, hearts: true, enlarged: true) }
+                    tracksSection { SkeletonTrackRows(count: 4) }
                 }
                 .cardList()
             case .failed(let message):
-                RetryView(message: message) { await load() }
+                RetryView(message: message) { pager.beginLoading() }
             case .loaded(let tracks):
                 List {
                     header(tracks)
                         .clearListRow()
                     tracksSection {
-                        if tracks.isEmpty {
+                        // Loaded with nothing to come: empty, even where the total is unknown (offline favourites).
+                        if tracks.isEmpty && !pager.hasMore {
                             EmptyNote(
-                                text: type == "favorites" ? String(localized: "No favorite tracks yet") : String(localized: "No tracks"),
+                                // Finamp: `lib/components/AlbumScreen/album_screen_content.dart`,
+                                // `_TracksSliverListState.build`
+                                text: type == "favorites" ? String(localized: "No items found") : String(localized: "No tracks."),
                                 inList: true
                             )
                             .clearListRow()
                         }
-                        ForEach(tracks) { track in
+                        ForEach(tracks, id: \.listKey) { track in
                             TrackRow(
                                 track: track,
-                                heart: true,
-                                onTap: { Task { await play(startId: track.id, index: tracks.firstIndex { $0.id == track.id }) } },
-                                enlarged: true
+                                play: {
+                                    try await playRequest(startId: track.id, entryID: track.playlistEntryID,
+                                                          index: tracks.firstIndex { $0.listKey == track.listKey })
+                                },
+                                onPlayed: onPlay
                             )
-                            .cardRow(isPlaying: NowPlayingStore.shared.nowPlaying.id == track.id)
                             .onAppear {
-                                if pager.nearsEnd(track.id, in: tracks) { Task { await pager.loadMore() } }
+                                if pager.nearsEnd(track.listKey, in: tracks) { pager.requestMore() }
                             }
+                        }
+                        // The next page failed: a Retry under the rows already shown.
+                        if let failed = pager.moreFailed {
+                            RetryView(message: failed, inList: true) { pager.retryMore() }
+                                .clearListRow()
                         }
                     }
                 }
                 .cardList()
             }
         }
-        // Favorite Tracks has its name at the top right, as the queue's "Now Playing"; other pages use the title row.
-        .navigationTitle(type == "favorites" ? collection.name : "")
+        // Favorite Tracks has its name at the top right, as the queue page's "Queue", and so does every album and
+        // playlist page, as Finamp's album page.
+        // Finamp: `lib/components/AlbumScreen/item_info.dart`, `ItemInfo.build`,
+        // `lib/components/AlbumScreen/album_screen_content.dart`, `_AlbumScreenContentState.build`
+        .activityTitle(verbatim: collection.name)
         .accentTitle()
-        .task { if case .loading = pager.state { await load() } }
-        // The swap doesn't outlive the visit: another page opened over this one, another tab, or the app left.
-        .onDisappear { showsDuration = false }
-        .onChange(of: scenePhase) { _, phase in if phase == .background { showsDuration = false } }
-        // A playlist the playlist menu changed: its tracks, count and duration again.
-        .onChange(of: PlaylistEdits.shared.edits[collection.id]) {
-            Task {
-                if let item = try? await PhoneConnection.shared.item(collection.id) { latest = item }
-                await pager.reload()
-            }
-        }
+        .task(id: pager.loading) { if pager.loading { await pager.load() } }
+        .task(id: pager.isLoadingMore) { await pager.loadMore() }
+        .refreshOnPhoneUpdate { await pager.refresh() }
     }
 
-    // The collection as the phone last sent it.
-    private var stats: LibraryItem { latest ?? collection }
-
-    private var collectionFavorite: Bool { FavoriteOverrides.shared.value(for: collection) }
 
     // A count the phone hasn't sent yet shows as a placeholder, not "0 Tracks" or the first page's length.
     private var countUnknown: Bool {
-        if type == "favorites", favoritesTotal == nil {
-            if case .loaded = pager.state { return pager.hasMore }
+        if type == "favorites", pager.total == nil {
+            // Finamp: `lib/services/downloads_service.dart`, `DownloadsService.getFavoritesCount`. Even a complete page
+            // cannot supply a missing total.
             return true
         }
-        if case .loading = pager.state { return stats.trackCount == 0 }
+        if case .loading = pager.state { return collection.trackCount == 0 }
         return false
     }
 
@@ -105,14 +96,17 @@ struct CollectionView: View {
             PageCoverRow {
                 FavoritesLogo()
             } info: {
-                trackTotal(tracks)
+                if !countUnknown || pager.loading {
+                    TrackTotalLine(count: trackCount(tracks), duration: totalDuration(tracks), countUnknown: countUnknown)
+                }
             }
         } else {
             collectionHeader(tracks)
         }
     }
 
-    // Favorite Tracks' tracks under a heading that separates them from the logo, as the queue's "Up Next" does.
+    // Favorite Tracks' tracks under a heading that separates them from the logo, as the queue's "Next Up"
+    // do.
     @ViewBuilder
     private func tracksSection<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         if type == "favorites" {
@@ -124,95 +118,288 @@ struct CollectionView: View {
 
     private func collectionHeader(_ tracks: [LibraryItem]) -> some View {
         VStack(alignment: .leading, spacing: PageHeader.spacing) {
-            PageTitleRow(
-                title: collection.name,
-                favorite: collectionFavorite,
-                onFavorite: { Task { await FavoriteOverrides.shared.toggle(collection) } }
-            ) {
-                PhoneDownloadButton(
-                    item: collection,
-                    initiallyDownloaded: downloadState?.downloaded ?? collection.downloaded,
-                    lock: downloadState.map { $0.lock } ?? collection.downloadLock,
-                    itemType: type == "playlists" ? "playlist" : "album"
-                )
-            }
             PageCoverRow {
                 CoverView(item: collection)
+                    .favoriteCut(collection.liveFavorite, circular: false)
+                    .opensFullCover(collection)
             } info: {
-                // Finamp's stats, one line each (long ones scroll): album artists, the track total, release date; a
-                // playlist has only its track total.
-                VStack(alignment: .leading, spacing: PageHeader.statSpacing) {
-                    if type != "playlists" {
-                        ArtistChipsLine(artists: headerArtists, fallback: collection.subtitle) { open(.artistAlbums($0)) }
-                    }
-                    trackTotal(tracks)
-                    if type == "albums" {
-                        StatLine(symbol: "calendar", text: releaseDate)
-                    }
-                }
+                CollectionStats(collection: collection, type: type, trackCount: trackCount(tracks),
+                                duration: totalDuration(tracks), countUnknown: countUnknown,
+                                offlineTotal: offlineTotal)
             }
-            // The heart is in the title row.
-            ButtonStrip {
-                LabeledIconButton(title: "Play", systemImage: "play") { await play(shuffle: false) }
-                LabeledIconButton(title: "Shuffle", systemImage: "shuffle") { await play(shuffle: true) }
+            // An album or a playlist: Finamp's New Queue buttons, and its download to the watch; a list of favourites:
+            // its Play and Shuffle.
+            if type == "albums" || type == "playlists" {
+                ItemPlayButtons(item: collection, kind: type == "playlists" ? .playlists : .albums, onPlay: onPlay)
+            } else {
+                CollectionPlayButtons { shuffle in await play(shuffle: shuffle) }
             }
         }
     }
 
-    // Fall back to collection artist if full artist list is absent.
-    private var headerArtists: [LibraryItem] {
-        if !collection.artists.isEmpty { return collection.artists }
-        guard !collection.artistID.isEmpty else { return [] }
-        return [LibraryItem(
-            id: collection.artistID,
-            name: collection.subtitle,
-            subtitle: "",
-            artworkKey: "artist-\(collection.artistID)"
-        )]
+    // Offline, an album or playlist the phone holds only part of: its full track count, for "12 Tracks, 5 Downloaded".
+    // Finamp: `lib/components/AlbumScreen/item_info.dart`, `ItemInfo.build`
+    private var offlineTotal: Int? {
+        guard PhoneSettings.shared.offline == true, let listed = pager.total, collection.trackCount > 0,
+              listed != collection.trackCount else { return nil }
+        return collection.trackCount
     }
 
-    // The track total, Finamp's "13 Tracks (51:20)" as one value at a time: the count ("13 Tracks"), and after a tap
-    // the total time ("51:20"), back and forth. While the time isn't known the line shows the count and takes no tap.
-    private func trackTotal(_ tracks: [LibraryItem]) -> some View {
-        let duration = totalDuration(tracks)
-        let text = if showsDuration, let duration { FinampFormat.duration(duration) } else { FinampFormat.tracks(trackCount(tracks)) }
-        return StatLine(symbol: "music.note", text: text)
-            .redacted(reason: countUnknown ? .placeholder : [])
-            .statTap(enabled: duration != nil) { showsDuration.toggle() }
-    }
+    // Favourite Tracks: the whole list's length, from the phone (the list itself loads in pages).
+    private func trackCount(_ tracks: [LibraryItem]) -> Int { max(pager.total ?? collection.trackCount, tracks.count) }
 
-    private func trackCount(_ tracks: [LibraryItem]) -> Int { max(favoritesTotal ?? stats.trackCount, tracks.count) }
-
-    // Known only when it covers every track (Favourite Tracks loads in pages and has no total duration).
+    // Known only when it covers every track (Favourite Tracks loads in pages and has no total duration). The album's or
+    // playlist's own total time only when the phone lists all its tracks, else the listed tracks' sum (offline: the
+    // downloaded ones).
+    // Finamp: `lib/components/AlbumScreen/item_info.dart`, `ItemInfo.build`
     private func totalDuration(_ tracks: [LibraryItem]) -> Double? {
-        if stats.duration > 0 { return stats.duration }
+        if collection.duration > 0, pager.total.map({ $0 == collection.trackCount }) ?? true { return collection.duration }
         guard tracks.count >= trackCount(tracks) else { return nil }
         return tracks.reduce(0) { $0 + $1.duration }
     }
 
+    // Favourites play a window around the tapped track (its index), so any favourite plays however long the list is.
+    // A playlist entry names its own place: the same track can be in a playlist more than once.
+    private func playRequest(startId: String? = nil, entryID: String = "", index: Int? = nil, shuffle: Bool = false) async throws {
+        var extra: [String: Any] = type == "favorites" ? index.map { ["index": $0] } ?? [:] : [:]
+        if !entryID.isEmpty { extra["playlistEntryId"] = entryID }
+        try await PhoneConnection.shared.play(type, parentId: collection.id, startId: startId, shuffle: shuffle, extra: extra)
+    }
+
+    private func play(startId: String? = nil, index: Int? = nil, shuffle: Bool = false) async {
+        await playThenShowPlayback(onPlay) {
+            try await playRequest(startId: startId, index: index, shuffle: shuffle)
+        }
+    }
+}
+
+// An album's or a playlist's stats, one line each (long ones scroll): album artists, the track total, release date; a
+// playlist has only its track count and total time.
+// Finamp: `lib/components/AlbumScreen/item_info.dart`, `ItemInfo.build`
+struct CollectionStats: View {
+    let collection: LibraryItem
+    let type: String
+    let trackCount: Int
+    let duration: Double?
+    var countUnknown = false
+    var offlineTotal: Int? = nil
+    @Environment(\.openLibraryDestination) private var open
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PageHeader.statSpacing) {
+            // The artists first, beside the cover: up to four lines, with the buttons right under the cover row.
+            // Long names or several artists scroll within the column.
+            // Finamp: `lib/components/AlbumScreen/item_info.dart`, `ItemInfo.build`
+            if type == "albums" {
+                ArtistChipsLine(artists: collection.headerArtists) {
+                    open(.artistAlbums($0))
+                }
+                .touchOwner()
+            }
+            TrackTotalLine(count: trackCount, duration: duration, countUnknown: countUnknown,
+                           year: type == "albums" ? releaseDate : nil, offlineTotal: offlineTotal)
+            if type == "albums" {
+                genreStrip(collection.genreItems, open: open)
+            }
+        }
+    }
+
     // The phone's release date in Finamp's format; the year when there is none.
+    // Finamp: `lib/components/AlbumScreen/item_info.dart`, `ItemInfo.build`
     private var releaseDate: String {
         if !collection.releaseDate.isEmpty { return collection.releaseDate }
         return collection.year > 0 ? String(collection.year) : String(localized: "No Release Date")
     }
+}
 
-    private func load() async {
-        await pager.load()
-        if type == "favorites" {
-            favoritesTotal = try? await PhoneConnection.shared.favoritesCount()
+extension LibraryItem {
+    // Fall back to collection artist if full artist list is absent.
+    var headerArtists: [LibraryItem] {
+        if !artists.isEmpty { return artists }
+        guard !artistID.isEmpty else { return [] }
+        return [LibraryItem(id: artistID, name: subtitle, subtitle: "", artworkKey: "artist-\(artistID)")]
+    }
+}
+
+// An album's one stat line that takes turns showing its release date, its track count and its total time (those on in
+// Settings → Layout → Album Info), with each value's own icon. With more than one, it moves on by itself every
+// `StatCycle.interval`, and a tap shows the next and restarts the wait. Which value shows is the app's, not the page's: every album page opens on it,
+// and it is kept across launches. A playlist and Favorite Tracks, with no date, show their count
+// and time on two lines of their own instead.
+// Finamp: `lib/components/AlbumScreen/item_info.dart`, `ItemInfo.build`
+struct TrackTotalLine: View {
+    let count: Int
+    let duration: Double?
+    var countUnknown = false
+    // An album's release date; nil where there is none to show (a playlist, Favorite Tracks).
+    var year: String? = nil
+    // Offline, the full count of a collection only partly downloaded (`count` is then the downloaded tracks).
+    var offlineTotal: Int? = nil
+    private var cycle: StatCycle { .shared }
+
+    // Finamp: `lib/components/AlbumScreen/item_info.dart`, `ItemInfo.build`
+    private var countText: String {
+        offlineTotal.map { FinampFormat.offlineTracks($0, downloaded: count) } ?? FinampFormat.tracks(count)
+    }
+
+    // The values this album has, those on in Settings; all it has when none of those is on (an album with no total
+    // time while only Total Time is on).
+    private var available: [StatCycle.Value] {
+        let has = StatCycle.Value.allCases.filter {
+            switch $0 {
+            case .year: year != nil
+            case .tracks: true
+            case .time: duration != nil && !countUnknown
+            }
+        }
+        let chosen = has.filter { WatchSettings.shared.showsAlbumInfo($0) }
+        return chosen.isEmpty ? has : chosen
+    }
+
+    var body: some View {
+        if year == nil {
+            VStack(alignment: .leading, spacing: PageHeader.statSpacing) {
+                StatLine(symbol: "music.note", text: countText)
+                if let duration, !countUnknown {
+                    StatLine(symbol: "tabler-clock", text: FinampFormat.duration(duration))
+                }
+            }
+            .redacted(reason: countUnknown ? .placeholder : [])
         } else {
-            downloadState = try? await PhoneConnection.shared.downloadState(collection.id)
+            cycling
         }
     }
 
-    // Favourites play a window around the tapped track (its index), so any favourite plays however long the list is.
-    private func play(startId: String? = nil, index: Int? = nil, shuffle: Bool = false) async {
-        do {
-            let extra: [String: Any] = type == "favorites" ? index.map { ["index": $0] } ?? [:] : [:]
-            try await PhoneConnection.shared.play(type, parentId: collection.id, startId: startId, shuffle: shuffle, extra: extra)
-            onPlay()
-        } catch {
-            PhoneMessage.show(error)
+    private var cycling: some View {
+        let value = cycle.shown(in: available)
+        return Group {
+            switch value {
+            case .year: StatLine(symbol: "calendar", text: year ?? "")
+            case .tracks: StatLine(symbol: "music.note", text: countText)
+            case .time: StatLine(symbol: "tabler-clock", text: FinampFormat.duration(duration ?? 0))
+            }
+        }
+        .id(value)
+        .redacted(reason: countUnknown ? .placeholder : [])
+        .statTap(enabled: available.count > 1) { cycle.tapped(in: available) }
+        .onAppear { cycle.appeared(available) }
+        .onDisappear { cycle.disappeared() }
+        .onChange(of: available) { _, now in cycle.appeared(now, again: true) }
+    }
+}
+
+// Which value the track total lines show (`TrackTotalLine`), kept in the app's defaults, and the one timer that moves it
+// on while a line with more than one value is on screen.
+@MainActor @Observable
+final class StatCycle {
+    static let shared = StatCycle()
+    // How long each value shows before the next.
+    static let interval: Duration = .seconds(5)
+
+    enum Value: String, CaseIterable { case year, tracks, time }
+
+    private(set) var value = Value(rawValue: UserDefaults.standard.string(forKey: "statCycle") ?? "") ?? .tracks {
+        didSet { UserDefaults.standard.set(value.rawValue, forKey: "statCycle") }
+    }
+    @ObservationIgnored private var lineAvailable: [Value] = []
+    @ObservationIgnored private var visible = 0
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    // The app on screen (`ContentView`'s scene phase): no turning while the wrist is down or the app is behind another.
+    @ObservationIgnored var appActive = true {
+        didSet { if appActive != oldValue { restart() } }
+    }
+
+    // The kept value where the line has it, else the line's next one in the cycle's order.
+    func shown(in available: [Value]) -> Value {
+        if available.contains(value) { return value }
+        return next(after: value, in: available)
+    }
+
+    func tapped(in available: [Value]) {
+        value = next(after: shown(in: available), in: available)
+        restart()
+    }
+
+    func appeared(_ available: [Value], again: Bool = false) {
+        lineAvailable = available
+        if !again { visible += 1 }
+        restart()
+    }
+
+    func disappeared() {
+        visible = max(0, visible - 1)
+        restart()
+    }
+
+    // The timer runs only while a line is on screen and the app is active; it starts its wait over each time.
+    func restart() {
+        timer?.cancel()
+        guard appActive, visible > 0, lineAvailable.count > 1 else { return }
+        timer = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.interval)
+                guard !Task.isCancelled, let self else { return }
+                withAnimation { self.value = self.next(after: self.shown(in: self.lineAvailable), in: self.lineAvailable) }
+            }
+        }
+    }
+
+    private func next(after current: Value, in available: [Value]) -> Value {
+        let order = Value.allCases
+        let start = order.firstIndex(of: current) ?? 0
+        for step in 1...order.count {
+            let candidate = order[(start + step) % order.count]
+            if available.contains(candidate) { return candidate }
+        }
+        return available.first ?? .tracks
+    }
+}
+
+// An album's or a playlist's Play and Shuffle, on its page and in its item menu (Finamp's New Queue page).
+// Finamp: `lib/menus/components/playbackActions/playback_actions.dart`, `PlayPlaybackAction.build`
+struct CollectionPlayButtons: View {
+    let play: (_ shuffle: Bool) async -> Void
+
+    var body: some View {
+        ButtonStrip {
+            LabeledIconButton(title: "Play", systemImage: "tabler-player-play") { await play(false) }
+            LabeledIconButton(title: "Shuffle", systemImage: "shuffle") { await play(true) }
+        }
+    }
+}
+
+// An album's, playlist's, artist's or genre's own Play and Shuffle, as Finamp's New Queue buttons: no Play on a genre,
+// Shuffle Albums on a genre, and Download to Watch after them.
+// Finamp: `lib/menus/components/playbackActions/playback_actions.dart`, `getPlaybackActionPages`
+struct ItemPlayButtons: View {
+    let item: LibraryItem
+    let kind: LibraryKind
+    let onPlay: () -> Void
+
+    var body: some View {
+        ButtonStrip {
+            // Finamp: `lib/menus/components/playbackActions/playback_actions.dart`, `getPlaybackActionPages`
+            if kind != .genres {
+                // Finamp: `lib/l10n/app_en.arb`, `playButtonLabel`
+                LabeledIconButton(title: "Play", systemImage: "tabler-player-play") {
+                    await playThenShowPlayback(onPlay) { try await PhoneConnection.shared.playMenuItem(item.id) }
+                }
+            }
+            // Finamp: `lib/l10n/app_en.arb`, `shuffleButtonLabel`
+            LabeledIconButton(title: "Shuffle", systemImage: "tabler-arrows-shuffle") {
+                await playThenShowPlayback(onPlay) { try await PhoneConnection.shared.playMenuItem(item.id, shuffle: true) }
+            }
+            // Finamp: `lib/menus/components/playbackActions/playback_actions.dart`, `getPlaybackActionPages`
+            if kind == .genres {
+                // Finamp: `lib/l10n/app_en.arb`, `shuffleAlbums`
+                LabeledIconButton(title: "Shuffle Albums", systemImage: "tabler-arrows-shuffle", titleLines: 2) {
+                    await playThenShowPlayback(onPlay) {
+                        try await PhoneConnection.shared.playMenuItem(item.id, shuffle: true, albumShuffle: true)
+                    }
+                }
+            }
+            // Downloading to the watch, third: an artist's in place of its Shuffle Albums, a genre's after it.
+            WatchDownloadButton(item: item, itemType: kind.downloadType)
         }
     }
 }

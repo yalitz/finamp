@@ -1,366 +1,485 @@
 {
-  "sourceLanguage" : "en",
-  "strings" : {
-    "" : {
-      "shouldTranslate" : false
-    },
-    "%lld Albums" : {
-
-    },
-    "%lld Artists" : {
-
-    },
-    "%lld Tracks" : {
-
-    },
-    "%lld percent" : {
-
-    },
-    "1 Album" : {
-
-    },
-    "1 Artist" : {
-
-    },
-    "1 Track" : {
-
-    },
-    "Accent Colors (Experimental)" : {
-
-    },
-    "Add Favorite" : {
-
-    },
-    "Add items to a playlist" : {
-
-    },
-    "Add to playlist" : {
-
-    },
-    "Advanced Track Info" : {
-
-    },
-    "AirPlay sets the volume on the receiving device" : {
-
-    },
-    "Albums" : {
-
-    },
-    "Allow Seeking" : {
-
-    },
-    "Already downloaded on your iPhone" : {
-
-    },
-    "Appears On" : {
-
-    },
-    "Artist %@" : {
-
-    },
-    "Artists" : {
-
-    },
-    "Can't reach your Jellyfin server" : {
-
-    },
-    "Can't reach your iPhone" : {
-
-    },
-    "Cancel" : {
-
-    },
-    "Choose Output" : {
-
-    },
-    "Choose the output on your iPhone" : {
-
-    },
-    "Connect to Jellyfin" : {
-
-    },
-    "Couldn't reach your iPhone" : {
-
-    },
-    "Couldn't reach your iPhone. Closing Finamp." : {
-
-    },
-    "Delete from Device" : {
-
-    },
-    "Direct Playing" : {
-
-    },
-    "Download" : {
-
-    },
-    "Download Location" : {
-
-    },
-    "Download on iPhone" : {
-
-    },
-    "Download?" : {
-
-    },
-    "Downloaded as part of another download" : {
-
-    },
-    "Downloaded on your iPhone" : {
-
-    },
-    "Downloading on your iPhone" : {
-
-    },
-    "Downloads" : {
-
-    },
-    "Enable Transcoding" : {
-
-    },
-    "Explicit" : {
-
-    },
-    "Favorite Albums" : {
-
-    },
-    "Favorite Artists" : {
-
-    },
-    "Favorite Tracks" : {
-
-    },
-    "Favorites" : {
-
-    },
-    "Finamp volume %lld%%" : {
-
-    },
-    "Finamp volume %lld%% · turn the crown" : {
-
-    },
-    "Finamp's \"Allow Seeking on Media Notification\" on your iPhone: changing it here changes it there. Off, the progress bar only shows the position." : {
-
-    },
-    "In\nOrder" : {
-
-    },
-    "Local" : {
-
-    },
-    "Log in to your server in Finamp on your iPhone." : {
-
-    },
-    "Loop\nAll" : {
-
-    },
-    "Loop\nOne" : {
-
-    },
-    "Newly Added Albums" : {
-
-    },
-    "Next" : {
-
-    },
-    "No\nLoop" : {
-
-    },
-    "No Release Date" : {
-
-    },
-    "No albums" : {
-
-    },
-    "No favorite albums yet" : {
-
-    },
-    "No favorite artists yet" : {
-
-    },
-    "No favorite tracks yet" : {
-
-    },
-    "No results for “%@”" : {
-
-    },
-    "No tracks" : {
-
-    },
-    "Not available while radio is on" : {
-
-    },
-    "Not sent: your iPhone wasn't in reach in time" : {
-
-    },
-    "Nothing downloaded on your iPhone" : {
-
-    },
-    "Nothing here" : {
-
-    },
-    "Nothing playing" : {
-
-    },
-    "Nothing up next" : {
-
-    },
-    "Now Playing" : {
-
-    },
-    "OK" : {
-
-    },
-    "Offline Mode" : {
-
-    },
-    "Open Finamp on your iPhone" : {
-
-    },
-    "Open Finamp on your iPhone to choose the output" : {
-
-    },
-    "Original" : {
-
-    },
-    "Output and Volume" : {
-
-    },
-    "Pause" : {
-
-    },
-    "Performing Artists" : {
-
-    },
-    "Pick something on the other pages" : {
-
-    },
-    "Play" : {
-
-    },
-    "Playing" : {
-
-    },
-    "Playing on" : {
-
-    },
-    "Playlists" : {
-
-    },
-    "Previous" : {
-
-    },
-    "Progress" : {
-
-    },
-    "Queue" : {
-
-    },
-    "Radio\nOff" : {
-
-    },
-    "Radio\nOn" : {
-
-    },
-    "Recently Played" : {
-
-    },
-    "Reconnecting to your iPhone" : {
-
-    },
-    "Remove Favorite" : {
-
-    },
-    "Retry" : {
-
-    },
-    "Search" : {
-
-    },
-    "Settings" : {
-
-    },
-    "Short Track Info" : {
-
-    },
-    "Shuffle" : {
-
-    },
-    "Shuffle\nAlbums" : {
-
-    },
-    "Shuffle all" : {
-
-    },
-    "Shuffled" : {
-
-    },
-    "The chips you chose in Finamp, under the artist on Playback." : {
-
-    },
-    "The chips you chose in Finamp, under the artist on Playback. Short shows only how the track plays: streamed, downloaded or transcoded, with its format and bitrate." : {
-
-    },
-    "This is Finamp's setting on your iPhone: changing it here changes it there. Playback darkens the cover more, and the colours taken from the cover stand out more." : {
-
-    },
-    "This is Finamp's setting on your iPhone: changing it here changes it there. Playback follows Finamp's transcoding settings (bitrate and format)." : {
-
-    },
-    "This is Finamp's setting on your iPhone: changing it here changes it there. While it's on, only downloaded music plays." : {
-
-    },
-    "Tracks" : {
-
-    },
-    "Transcode?" : {
-
-    },
-    "Transcoded" : {
-
-    },
-    "Transcoding" : {
-
-    },
-    "Turn on Offline Mode in Settings to play your downloads" : {
-
-    },
-    "Unexpected reply from your iPhone" : {
-
-    },
-    "Up Next" : {
-
-    },
-    "Use High Contrast Colors" : {
-
-    },
-    "Uses your accent color from Finamp, with matching backgrounds. Turn it off for the original look." : {
-
-    },
-    "Waiting for your iPhone" : {
-
-    },
-    "You are about to delete this album from this device." : {
-
-    },
-    "You are about to delete this artist from this device." : {
-
-    },
-    "You are about to delete this item from this device." : {
-
-    },
-    "You are about to delete this playlist from this device." : {
-
-    },
-    "Your iPhone answers again" : {
-
-    },
-    "Your iPhone didn't answer" : {
-
-    },
-    "iPhone not reachable" : {
-
-    }
+  "sourceLanguage": "en",
+  "strings": {
+    "": {
+      "shouldTranslate": false
+    },
+    "%@ %@%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ %2$@%%"
+          }
+        }
+      }
+    },
+    "%@ %@%% · turn the crown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ %2$@%% · turn the crown"
+          }
+        }
+      }
+    },
+    "%@ %lld%%": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ %2$lld%%"
+          }
+        }
+      }
+    },
+    "%@ of %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "%@ remaining": {},
+    "%@, %@": {},
+    "%lld Albums": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Album"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Albums"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld Artists": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Artist"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Artists"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld Tracks": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Track"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Tracks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld Tracks Downloaded": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Track Downloaded"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Tracks Downloaded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld Tracks, %lld Downloaded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@tracks@, %2$lld Downloaded"
+          },
+          "substitutions": {
+            "tracks": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Track"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Tracks"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld downloads": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld download"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld downloads"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld kbps": {},
+    "%lld on": {},
+    "%lld tracks · %lld images": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@tracks@ · %#@images@"
+          },
+          "substitutions": {
+            "images": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg image"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg images"
+                    }
+                  }
+                }
+              }
+            },
+            "tracks": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg track"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg tracks"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld%%": {},
+    "?": {},
+    "Accent Colors": {},
+    "Accent: %@": {},
+    "Accessibility": {},
+    "Add Favorite": {},
+    "Add to Queue": {},
+    "Advanced Track Info": {},
+    "AirPlay sets the volume on the receiving device": {},
+    "Album": {},
+    "Album %@": {},
+    "Album Artist": {},
+    "Album Artists": {},
+    "Album Info": {},
+    "Albums": {},
+    "All Tracks": {},
+    "Appears On": {},
+    "Artist %@": {},
+    "Artists": {},
+    "Ascending": {},
+    "Can't drag in this mode": {},
+    "Can't reach your Jellyfin server": {},
+    "Can't reach your iPhone": {},
+    "Cancel": {},
+    "Changing the loop mode is not available while radio is active, as the queue will continue endlessly.": {},
+    "Choose Output": {},
+    "Choose headphones or a speaker to play on your watch": {},
+    "Choose the output in Control Center on your iPhone": {},
+    "Choose the output on your iPhone": {},
+    "Clear Next Up": {},
+    "Close": {},
+    "Collapsed": {},
+    "Connect to Jellyfin": {},
+    "Couldn't find this item": {},
+    "Couldn't reach your iPhone": {},
+    "Couldn't send the log to your iPhone": {},
+    "Cover": {},
+    "Crown sets Finamp volume": {},
+    "Crown sets the device volume": {},
+    "Date Added": {},
+    "Date Last Played": {},
+    "Default": {},
+    "Delete All": {},
+    "Delete All Downloads": {},
+    "Delete every download from this watch?": {},
+    "Descending": {},
+    "Direct Playing": {},
+    "Download": {},
+    "Download Anyway": {},
+    "Download Anyway (switch to Remote)": {},
+    "Download failed": {},
+    "Download to this watch?": {},
+    "Downloaded": {},
+    "Downloaded as part of %@": {},
+    "Downloaded as part of another download": {},
+    "Downloading": {},
+    "Downloading…": {},
+    "Downloads": {},
+    "Downloads on This Watch": {},
+    "Drag to reorder": {},
+    "Duration": {},
+    "Expanded": {},
+    "Explicit": {},
+    "Failed": {},
+    "Favorite": {},
+    "Favorite Albums": {},
+    "Favorite Artists": {},
+    "Favorite Tracks": {},
+    "Favorites": {},
+    "Filter & Sort": {},
+    "Filter and Sort": {},
+    "Filters": {},
+    "Finamp is still starting": {},
+    "Finamp on your iPhone signed out. Downloads still in progress stopped; what is already on this watch still plays in Watch Mode.": {},
+    "Finamp volume %lld%%": {},
+    "Finamp volume %lld%% · turn the crown": {},
+    "Finamp's accent and backgrounds. Watch Mode keeps the last one from your iPhone.": {},
+    "For now, the output can only be changed in %@ Now Playing on this watch, or on your iPhone.": {},
+    "For now, the output can only be changed in %@ Now Playing or in Control Center.": {},
+    "From %@": {},
+    "Fully downloaded": {},
+    "Genre": {},
+    "Genre %@": {},
+    "Genres": {},
+    "Hold for menu": {
+      "comment": "The queue's playing bar, shown for a moment after a tap: holding the bar opens the track's menu."
+    },
+    "Hours": {},
+    "In Order": {},
+    "Layout": {},
+    "Letter": {},
+    "Library": {},
+    "Local": {},
+    "Locally Playing": {},
+    "Log in to your server in Finamp on your iPhone.": {},
+    "Logs": {},
+    "Loop All": {},
+    "Minutes": {},
+    "More": {},
+    "Move Down": {},
+    "Move Up": {},
+    "Name": {},
+    "Newly Added Albums": {},
+    "Next": {},
+    "Next Up": {},
+    "No Album": {},
+    "No Genres": {},
+    "No Release Date": {},
+    "No albums": {},
+    "No favorite albums yet": {},
+    "No favorite artists yet": {},
+    "No items downloaded.": {},
+    "No items found": {},
+    "No items match the filter. Try turning off the filter or changing the search term.": {},
+    "No previous tracks": {},
+    "No search results.": {},
+    "No tracks.": {},
+    "None": {},
+    "None of these tracks can play now": {},
+    "Not available in Watch Mode": {},
+    "Not downloaded by itself. To download it, switch to Remote: downloading needs your iPhone.": {},
+    "Not sent: your iPhone wasn't in reach in time": {},
+    "Nothing came from your iPhone for a minute. Keep the watch near your iPhone, with Finamp open on it.": {},
+    "Nothing downloaded to this watch yet.": {},
+    "Nothing playing": {},
+    "Nothing to download": {},
+    "Nothing to play": {},
+    "Nothing up next": {},
+    "OK": {},
+    "Offline Mode": {},
+    "On Watch": {},
+    "On, the watch plays its own downloads, without your iPhone. Off, it's a remote for Finamp on your iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On, the watch plays its own downloads, without your iPhone. Off, it's a remote for Finamp on your iPhone."
+          }
+        }
+      }
+    },
+    "Open Finamp on your iPhone": {},
+    "Open Finamp on your iPhone to choose the output": {},
+    "Open in Remote": {},
+    "Open on iPhone": {},
+    "Opens the cover at full size": {},
+    "Order": {},
+    "Original": {},
+    "Other": {},
+    "Output and Volume": {},
+    "Pause": {},
+    "Performing": {},
+    "Performing Artist": {},
+    "Performing Artists": {},
+    "Pick something on the other pages": {},
+    "Play": {},
+    "Play Count": {},
+    "Playback darkens the cover more.": {},
+    "Playing": {},
+    "Playing on": {},
+    "Playlists": {},
+    "Preparing": {},
+    "Previous": {},
+    "Previous Tracks": {},
+    "Progress": {},
+    "Queue": {},
+    "Radio Off": {},
+    "Radio On": {},
+    "Random": {},
+    "Random Favorite": {},
+    "Recently Played": {},
+    "Reconnecting to your iPhone": {},
+    "Release Date": {},
+    "Remote Mode": {},
+    "Remove": {},
+    "Remove %@": {},
+    "Remove Favorite": {},
+    "Remove from Queue": {},
+    "Remove from Watch": {},
+    "Remove from this watch?": {},
+    "Reset filters": {},
+    "Retry": {},
+    "Reverse Order": {},
+    "Save logs": {},
+    "Save logs sends the watch's log to Finamp's folder in Files on your iPhone, once it's reachable.": {},
+    "Search": {},
+    "Seconds": {},
+    "Sent to your iPhone": {},
+    "Settings": {},
+    "Share logs": {},
+    "Short Track Info": {},
+    "Shuffle": {},
+    "Shuffle Albums": {},
+    "Shuffle All": {},
+    "Shuffle Tracks": {},
+    "Shuffled": {},
+    "Sort by": {},
+    "Sorting by %@ is only available online. Currently falling back to default sort order": {},
+    "Start playback to see the volume": {},
+    "Switch to Remote": {},
+    "Switch to Watch Mode": {},
+    "Switch to Watch Mode?": {},
+    "That track is no longer in the queue": {},
+    "The watch controls Finamp on your iPhone, which plays the music.": {},
+    "The watch couldn't store the file; it may be full.": {},
+    "The watch plays its own downloads, no iPhone needed. To add music, switch to Remote, then tap Download on a page or hold a track in a list.": {},
+    "This Watch": {},
+    "This watch is full. Remove some downloads or choose a lower quality.": {},
+    "This watch is full. Remove some downloads to keep the ones that finished.": {},
+    "Total Time": {},
+    "Track Count": {},
+    "Tracks": {},
+    "Transcoding": {},
+    "Try Again": {},
+    "Turn on Offline Mode in Finamp on your iPhone to play your downloads": {},
+    "Unexpected reply from your iPhone": {},
+    "Unknown Artist": {},
+    "Unplayed": {},
+    "Use High Contrast Colors": {},
+    "Use Watch Mode": {},
+    "Volume": {},
+    "Waiting for your iPhone": {},
+    "Watch Mode": {},
+    "Watch volume": {},
+    "What album pages show under the artist. With more than one on, they take turns every 5 seconds; tap for the next.": {},
+    "Your Finamp chips, under the artist on Playback.": {},
+    "Your Finamp chips, under the artist on Playback. Short shows only streamed, downloaded or transcoded, with format and bitrate.": {},
+    "Your Likes": {},
+    "Your iPhone answers again": {},
+    "Your iPhone didn't answer": {},
+    "iPhone": {},
+    "iPhone not reachable": {},
+    "iPhone volume": {},
+    "… %lld more": {},
+    "… %lld more in Finamp": {},
+    "Loop One": {},
+    "No Loop": {},
+    "Radio Paused": {}
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

@@ -15,6 +15,26 @@ extension View {
     func skeletonPulse() -> some View { modifier(Pulse()) }
 }
 
+// `loadedFromPhone`: the same redaction and pulse as the skeleton rows while `loaded` is false, then the view itself.
+// One view throughout, so its state survives the answer.
+struct PhonePlaceholder: ViewModifier {
+    let loaded: Bool
+    @State private var dimmed = false
+
+    func body(content: Content) -> some View {
+        content
+            .redacted(reason: loaded ? [] : .placeholder)
+            .allowsHitTesting(loaded)
+            // The endless pulse animates only this fade. Applied to the whole view it leaked into the content's own
+            // changes: in an artist's menu (a placeholder inside the card's placeholder) the counts stayed half-way
+            // between "0 Tracks" and the real count, and their marquee froze.
+            .animation(loaded ? nil : .easeInOut(duration: Placeholders.pulseTime).repeatForever(autoreverses: true)) {
+                $0.opacity(!loaded && dimmed ? Placeholders.dimmedOpacity : 1)
+            }
+            .onAppear { dimmed = true }
+    }
+}
+
 extension Color {
     static var skeletonFill: Color { .white.opacity(Placeholders.fillOpacity) }
 }
@@ -77,23 +97,19 @@ struct SkeletonCoverRows: View {
         ForEach(0..<count, id: \.self) { index in
             CoverRow(item: .placeholder(index), coverShare: coverShare, circular: circular)
                 .placeholderRow()
-                .coverListRow()
+                .card(.cover)
         }
     }
 }
 
-// Track cards (album, playlist and favourite tracks, the Tracks tab, the queue, search); `hearts` and `enlarged` as
-// the real rows of that list have them.
+// Track cards (album, playlist and favourite tracks, the Tracks tab, the queue, search).
 struct SkeletonTrackRows: View {
     var count = 6
-    var hearts = false
-    var enlarged = false
 
     var body: some View {
         ForEach(0..<count, id: \.self) { index in
-            TrackRow(track: .placeholder(index), heart: hearts, enlarged: enlarged)
+            TrackRow(track: .placeholder(index))
                 .placeholderRow()
-                .cardRow()
         }
     }
 }
@@ -107,7 +123,6 @@ struct SkeletonHomeCards: View {
             ForEach(0..<count, id: \.self) { index in
                 HomeCard(item: .placeholder(index))
                     .placeholderRow()
-                    .clearListRow()
             }
         }
     }

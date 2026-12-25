@@ -22,7 +22,7 @@
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		E12D4A2E88D606EE55E0DC32 /* FinampWatch Complication.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 578A8693777956157EC48FC1 /* FinampWatch Complication.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		031C3B3FE8DAFF6ABC19845A /* FinampWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 01EFA190308E05480006CA30 /* FinampWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		A1B2C3D4E5F6A7B8C9D0E1F3 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A7B8C9D0E1F2 /* WatchBridge.swift */; };
+		8C80F5F05C2CFDA2EDDDE8E3 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E534ED6465D7A1AE0ED3627 /* WatchBridge.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -180,15 +180,26 @@
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		578A8693777956157EC48FC1 /* FinampWatch Complication.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "FinampWatch Complication.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		01EFA190308E05480006CA30 /* FinampWatch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "FinampWatch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		A1B2C3D4E5F6A7B8C9D0E1F2 /* WatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6A7B8C9D0E1F4 /* FinampWatch.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = FinampWatch.xcconfig; sourceTree = "<group>"; };
-		A1B2C3D4E5F6A7B8C9D0E1F5 /* FinampWatchComplication.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = FinampWatchComplication.xcconfig; sourceTree = "<group>"; };
+		0E534ED6465D7A1AE0ED3627 /* WatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
+		3DFDE2AF3736A7CC79A9EDC2 /* FinampWatch.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = FinampWatch.xcconfig; sourceTree = "<group>"; };
+		1BFCFBAD91A4EABD3480C9D3 /* FinampWatchComplication.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = FinampWatchComplication.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		7427129BB57FBACBA1967C3C /* Exceptions for "FinampWatch Watch App" folder in "FinampWatch Complication" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				FinampLogoMark.swift,
+			);
+			target = 57490DAAF4DC199F28FA2A79 /* FinampWatch Complication */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		01EFA191308E05480006CA30 /* FinampWatch Watch App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
+				7427129BB57FBACBA1967C3C /* Exceptions for "FinampWatch Watch App" folder in "FinampWatch Complication" target */,
 			);
 			explicitFileTypes = {
 			};
@@ -279,8 +290,8 @@
 				4ACC266EDBF72BDB7F9715BE /* Frameworks */,
 				01EFA191308E05480006CA30 /* FinampWatch Watch App */,
 				AFE231A90E54E78288634B72 /* FinampWatch Complication */,
-				A1B2C3D4E5F6A7B8C9D0E1F4 /* FinampWatch.xcconfig */,
-				A1B2C3D4E5F6A7B8C9D0E1F5 /* FinampWatchComplication.xcconfig */,
+				3DFDE2AF3736A7CC79A9EDC2 /* FinampWatch.xcconfig */,
+				1BFCFBAD91A4EABD3480C9D3 /* FinampWatchComplication.xcconfig */,
 			);
 			sourceTree = "<group>";
 		};
@@ -310,7 +321,7 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
-				A1B2C3D4E5F6A7B8C9D0E1F2 /* WatchBridge.swift */,
+				0E534ED6465D7A1AE0ED3627 /* WatchBridge.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -575,7 +586,7 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				D7E03F9A2ED4FFB100EEBE11 /* SceneDelegate.swift in Sources */,
-				A1B2C3D4E5F6A7B8C9D0E1F3 /* WatchBridge.swift in Sources */,
+				8C80F5F05C2CFDA2EDDDE8E3 /* WatchBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -973,7 +984,7 @@
 		};
 		01EFA198308E054A0006CA30 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A1B2C3D4E5F6A7B8C9D0E1F4 /* FinampWatch.xcconfig */;
+			baseConfigurationReference = 3DFDE2AF3736A7CC79A9EDC2 /* FinampWatch.xcconfig */;
 			buildSettings = {
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -982,21 +993,21 @@
 		};
 		01EFA199308E054A0006CA30 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A1B2C3D4E5F6A7B8C9D0E1F4 /* FinampWatch.xcconfig */;
+			baseConfigurationReference = 3DFDE2AF3736A7CC79A9EDC2 /* FinampWatch.xcconfig */;
 			buildSettings = {
 			};
 			name = Release;
 		};
 		01EFA19A308E054A0006CA30 /* Profile */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A1B2C3D4E5F6A7B8C9D0E1F4 /* FinampWatch.xcconfig */;
+			baseConfigurationReference = 3DFDE2AF3736A7CC79A9EDC2 /* FinampWatch.xcconfig */;
 			buildSettings = {
 			};
 			name = Profile;
 		};
 		6C8A0E44E58CDDFA9E3EE161 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A1B2C3D4E5F6A7B8C9D0E1F5 /* FinampWatchComplication.xcconfig */;
+			baseConfigurationReference = 1BFCFBAD91A4EABD3480C9D3 /* FinampWatchComplication.xcconfig */;
 			buildSettings = {
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -1005,14 +1016,14 @@
 		};
 		6FA3F2ED53A64356C058B05B /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A1B2C3D4E5F6A7B8C9D0E1F5 /* FinampWatchComplication.xcconfig */;
+			baseConfigurationReference = 1BFCFBAD91A4EABD3480C9D3 /* FinampWatchComplication.xcconfig */;
 			buildSettings = {
 			};
 			name = Release;
 		};
 		7143D915EC61C64ECFAF3DF0 /* Profile */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A1B2C3D4E5F6A7B8C9D0E1F5 /* FinampWatchComplication.xcconfig */;
+			baseConfigurationReference = 1BFCFBAD91A4EABD3480C9D3 /* FinampWatchComplication.xcconfig */;
 			buildSettings = {
 			};
 			name = Profile;

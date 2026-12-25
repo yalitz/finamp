@@ -1,0 +1,15 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#000000"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+  <path d="M18 4L21 7L18 10M18 20L19 19M21 17L18 14M3 7L6 7C6.388 7 6.765 7.044 7.128 7.128M10.872 10.872C10.956 11.235 11 11.612 11 12C11 14.761 13.239 17 16 17L17 17M21 7L16 7C14.918 6.998 13.865 7.349 13 8M9 16C8.135 16.65 7.082 17.001 6 17L3 17" />
+  <path d="M3 3l18 18" />
+</svg>
