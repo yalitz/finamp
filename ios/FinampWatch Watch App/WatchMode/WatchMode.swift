@@ -10,10 +10,6 @@ final class WatchMode {
 
     // The choice, kept across launches.
     nonisolated static let onKey = "watchModeOn"
-    // The log reads the mode off the main actor.
-    nonisolated static var isOnNow: Bool { onLock.withLock { onNow } }
-    nonisolated private static let onLock = NSLock()
-    nonisolated(unsafe) private static var onNow = UserDefaults.standard.bool(forKey: onKey)
     private static let configKey = "watchModeConfig"
     private static let ownerKey = "watchModeOwner"
 
@@ -21,7 +17,6 @@ final class WatchMode {
         config = UserDefaults.standard.data(forKey: Self.configKey)
             .flatMap { try? JSONDecoder().decode(WatchModeConfig.self, from: $0) }
         isOn = UserDefaults.standard.bool(forKey: Self.onKey)
-        Self.onLock.withLock { Self.onNow = isOn }
     }
 
     func resume() {
@@ -96,7 +91,6 @@ final class WatchMode {
             WatchLog.shared.flush()
         }
         isOn = on
-        Self.onLock.withLock { Self.onNow = on }
         if changed { PhoneConnection.shared.forgetUpdateTimes() }
         UserDefaults.standard.set(on, forKey: Self.onKey)
         if changed, !on {

@@ -37,8 +37,10 @@ extension AppDelegate {
             case "watchTexts":
                 if let texts = call.arguments as? [String: String] { watchBridge.texts = texts }
                 result(nil)
+            // Asked once by `WatchHandler`, right after it starts to listen.
             case "watchState":
                 result(watchBridge.isWatchAppAvailable)
+                watchBridge.finampListens()
             default:
                 result(FlutterMethodNotImplemented)
             }
@@ -367,8 +369,29 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
         forwardLog([["t": time.timeIntervalSince1970, "l": level, "m": message, "s": "iPhone"]])
     }
 
+    // Log lines from before Finamp listens (`finampListens`): Flutter keeps only the newest message for a channel nobody
+    // listens to yet, and the watch's lines can be what wakes Finamp. Batches as they came, the oldest dropped first.
+    // Used on the main queue.
+    private var earlyLogs: [[[String: Any]]] = []
+    private var finampIsListening = false
+    private static let earlyLogsLimit = 200
+
     private func forwardLog(_ lines: [[String: Any]]) {
-        DispatchQueue.main.async { watchChannel?.invokeMethod("watchLog", arguments: ["lines": lines]) }
+        DispatchQueue.main.async { [self] in
+            guard finampIsListening else {
+                earlyLogs.append(lines)
+                if earlyLogs.count > Self.earlyLogsLimit { earlyLogs.removeFirst() }
+                return
+            }
+            watchChannel?.invokeMethod("watchLog", arguments: ["lines": lines])
+        }
+    }
+
+    // On the main queue.
+    func finampListens() {
+        finampIsListening = true
+        for lines in earlyLogs { watchChannel?.invokeMethod("watchLog", arguments: ["lines": lines]) }
+        earlyLogs = []
     }
 
     // The watch's own log lines, queued by WatchConnectivity until the phone can take them. The watch never names a

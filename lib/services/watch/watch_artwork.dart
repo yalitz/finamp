@@ -9,7 +9,6 @@ Future<List<Map<String, Object>>> _artworks(Map<String, dynamic> arguments) => _
 Future<List<Map<String, Object>>> _watchArtworks(
   Map<String, dynamic> arguments, {
   Future<String?> Function(String id, int size, String imageId, String imageTag, String? blurHash)? coverPath,
-  Future<BaseItemDto?> Function(String playlistId)? findFirstTrack,
   Future<ColorScheme?> Function(BaseItemDto cover)? finampTheme,
 }) async {
   final requests = (arguments['items'] as List)
@@ -19,7 +18,7 @@ Future<List<Map<String, Object>>> _watchArtworks(
   final settled = List<Map<String, Object>?>.filled(requests.length, null);
   final all = Future.wait([
     for (final (index, request) in requests.indexed)
-      _artworkEntry(request, coverPath: coverPath, findFirstTrack: findFirstTrack, finampTheme: finampTheme).then(
+      _artworkEntry(request, coverPath: coverPath, finampTheme: finampTheme).then(
         (entry) {
           settled[index] = entry;
         },
@@ -89,7 +88,6 @@ Future<_Cover?> _coverFromHook(
 Future<Map<String, Object>> _artworkEntry(
   Map<String, dynamic> request, {
   Future<String?> Function(String id, int size, String imageId, String imageTag, String? blurHash)? coverPath,
-  Future<BaseItemDto?> Function(String playlistId)? findFirstTrack,
   Future<ColorScheme?> Function(BaseItemDto cover)? finampTheme,
 }) async {
   final id = request['id'] as String? ?? '';
@@ -106,7 +104,7 @@ Future<Map<String, Object>> _artworkEntry(
     final playlistId = identity.playlistId!;
     final BaseItemDto? track;
     try {
-      track = await (findFirstTrack?.call(playlistId) ?? _firstTrackById(playlistId)).timeout(_watchCoverLimit);
+      track = await _firstTrackById(playlistId).timeout(_watchCoverLimit);
     } catch (e) {
       _logger.warning("Watch artwork for $id (image none/none): playlist $playlistId first track lookup failed", e);
       return const {};

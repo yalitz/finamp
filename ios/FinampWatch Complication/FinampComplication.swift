@@ -50,7 +50,6 @@ struct SimpleEntry: TimelineEntry {
 
 struct LauncherView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         Group {
@@ -115,18 +114,38 @@ private struct LauncherCard: View {
     }
 }
 
-// The round launcher: Finamp's logo on its plain navy circle, no glow or rim, as the app icon. Tinted faces use the
-// system background.
-private struct RoundLauncher: View {
+// Every round slot's background: the app icon's plain navy circle, no glow or rim. Tinted faces use the system's.
+private struct RoundBackground: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
+        if renderingMode == .fullColor {
+            Circle().fill(Complication.navy)
+        } else {
+            AccessoryWidgetBackground()
+        }
+    }
+}
+
+// The corner's gauge along the edge, with a text at its end only.
+private func cornerGauge(_ value: Double, of total: Double, end: Text) -> some View {
+    Gauge(value: value, in: 0...total) {
+        EmptyView()
+    } currentValueLabel: {
+        EmptyView()
+    } minimumValueLabel: {
+        Text(verbatim: "")
+    } maximumValueLabel: {
+        end
+    }
+    .tint(Complication.ringColour)
+}
+
+// The round launcher: Finamp's logo on the round background, as the app icon.
+private struct RoundLauncher: View {
+    var body: some View {
         ZStack {
-            if renderingMode == .fullColor {
-                Circle().fill(Complication.navy)
-            } else {
-                AccessoryWidgetBackground()
-            }
+            RoundBackground()
             GeometryReader { geometry in
                 // Placed as in every round frame (`RoundLogo`, FinampLogoMark.swift).
                 FinampLogo()
@@ -183,11 +202,8 @@ private enum Complication {
     // The now-playing card's logo (two lines tall) and its time's size.
     static let cardLogoSide: CGFloat = 32
     static let cardTimeSize: CGFloat = 12
-    // The width of each time beside the bar: "-12:34" at that size.
     // The room the thin bar takes, and between it and the times under it.
     static let barHeight: CGFloat = 4
-    // How far the now-playing card sits in from the slot's sides.
-    static let cardInset: CGFloat = 11
     static let barToTimes: CGFloat = 3
     // The now-playing card's artist: its size, and its gap below the title.
     static let artistSize: CGFloat = 15
@@ -238,8 +254,6 @@ struct QueueRingComplication: Widget {
 
 struct QueueRing: View {
     let entry: ProgressEntry
-    @Environment(\.widgetRenderingMode) private var renderingMode
-
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
@@ -252,16 +266,8 @@ struct QueueRing: View {
             .padding(3)
             .widgetLabel {
                 if entry.start != nil, entry.queueCount > 0 {
-                    Gauge(value: Double(entry.queueIndex), in: 0...Double(entry.queueCount)) {
-                        EmptyView()
-                    } currentValueLabel: {
-                        EmptyView()
-                    } minimumValueLabel: {
-                        Text(verbatim: "")
-                    } maximumValueLabel: {
-                        Text(verbatim: "\(entry.queueIndex)/\(entry.queueCount)")
-                    }
-                    .tint(Complication.ringColour)
+                    cornerGauge(Double(entry.queueIndex), of: Double(entry.queueCount),
+                                end: Text(verbatim: "\(entry.queueIndex)/\(entry.queueCount)"))
                 } else {
                     Text("Finamp")
                 }
@@ -276,11 +282,7 @@ struct QueueRing: View {
         return GeometryReader { geometry in
             let side = geometry.size.height
             ZStack {
-                if renderingMode == .fullColor {
-                    Circle().fill(Complication.navy)
-                } else {
-                    AccessoryWidgetBackground()
-                }
+                RoundBackground()
                 FinampLogo()
                     .inRoundFrame(diameter: side, heightShare: Complication.ringLogoShare)
                     .frame(width: side, height: side)
@@ -437,7 +439,6 @@ struct ProgressProvider: TimelineProvider {
 
 struct ProgressRing: View {
     let entry: ProgressEntry
-    @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
@@ -463,11 +464,7 @@ struct ProgressRing: View {
         GeometryReader { geometry in
             let side = geometry.size.height
             ZStack {
-                if renderingMode == .fullColor {
-                    Circle().fill(Complication.navy)
-                } else {
-                    AccessoryWidgetBackground()
-                }
+                RoundBackground()
                 FinampLogo()
                     .inRoundFrame(diameter: side, heightShare: Complication.ringLogoShare)
                     .frame(width: side, height: side)
@@ -487,16 +484,7 @@ struct ProgressRing: View {
     // labelled, a live time didn't fit the corner and was cut short.
     // Finamp: `lib/components/PlayerScreen/progress_slider.dart`, `__PlaybackProgressSliderState.build`
     private var arc: some View {
-        Gauge(value: entry.fractionNow) {
-            EmptyView()
-        } currentValueLabel: {
-            EmptyView()
-        } minimumValueLabel: {
-            Text(verbatim: "")
-        } maximumValueLabel: {
-            timeLeft
-        }
-        .tint(Complication.ringColour)
+        cornerGauge(entry.fractionNow, of: 1, end: timeLeft)
     }
 
     // The exact time left, as Playback shows it ("-3:28"), in the song's seconds (`CardTimes.timeLeft`).
@@ -790,7 +778,7 @@ struct QuickActionView: View {
                     .widgetAccentable()
                     .widgetLabel { Text(action.name) }
             default:
-                QuickActionBadge(action: action)
+                LogoAndIcon(symbol: action.systemImage)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -801,25 +789,14 @@ struct QuickActionView: View {
 }
 
 // The round slot's quick action: on the launcher's circle, Finamp's logo smaller and higher, the icon below.
-private struct QuickActionBadge: View {
-    let action: QuickActionPreset
-
-    var body: some View { LogoAndIcon(symbol: action.systemImage) }
-}
-
 private struct LogoAndIcon: View {
     let symbol: String
-    @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         GeometryReader { geometry in
             let side = geometry.size.height
             ZStack {
-                if renderingMode == .fullColor {
-                    Circle().fill(Complication.navy)
-                } else {
-                    AccessoryWidgetBackground()
-                }
+                RoundBackground()
                 FinampLogo()
                     .inRoundFrame(diameter: side, heightShare: Complication.sharedLogoShare)
                     .frame(width: side, height: side)

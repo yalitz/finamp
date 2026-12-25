@@ -233,7 +233,6 @@ struct LibraryPage: View {
     private var asksFirst: Bool { tab.showsWatchDownloads && !WatchMode.shared.isOn }
 
     private var kind: LibraryKind { tab.kind }
-    private var filterStore: LibraryFilterStore { LibraryFilterStore.shared }
     private var showsArtistPills: Bool { kind == .artists && PhoneSettings.shared.albumArtists != nil }
     private var filterState: FilterSortState {
         FilterSortState(kind: kind, letter: $tab.letter, search: $tab.search, unplayed: $tab.unplayed)

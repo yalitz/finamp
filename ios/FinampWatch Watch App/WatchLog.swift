@@ -65,9 +65,8 @@ nonisolated final class WatchLog: @unchecked Sendable {
 
     private func add(_ level: Level, _ message: String) {
         let time = Date()
-        // INFO and WARNING only, and only in Remote: Watch Mode stays silent to the phone, with its mode-switch lines
-        // logged on the Remote side of the change (`WatchMode.setOn`).
-        let toPhone = level != .fine && !WatchMode.isOnNow
+        // INFO and WARNING only, in Watch Mode too: WatchConnectivity keeps them until the phone can take them.
+        let toPhone = level != .fine
         queue.async { [self] in
             // Finamp's own line: `[logger/LEVEL] time: message`.
             lines.append("[FinampWatch/\(level.rawValue)] \(Self.stamp.string(from: time)): \(message)")

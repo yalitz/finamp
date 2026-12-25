@@ -112,7 +112,6 @@ final class ArtworkStore {
     private init() {
         let dir = directory
         disk.async {
-            Self.removeLegacyFiles(in: dir)
             Self.trimDiskCache(in: dir)
         }
     }
@@ -129,15 +128,6 @@ final class ArtworkStore {
         disk.async {
             try? FileManager.default.removeItem(at: dir)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
-    }
-
-    // The folder holds only pairs; anything else is from an older build.
-    private nonisolated static func removeLegacyFiles(in directory: URL) {
-        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-        else { return }
-        for url in files where url.pathExtension != "pair" {
-            try? FileManager.default.removeItem(at: url)
         }
     }
 

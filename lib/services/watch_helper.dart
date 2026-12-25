@@ -212,9 +212,8 @@ class WatchHandler {
   static Future<List<Map<String, Object>>> watchArtworks(
     Map<String, dynamic> arguments, {
     Future<String?> Function(String id, int size, String imageId, String imageTag, String? blurHash)? coverPath,
-    Future<BaseItemDto?> Function(String playlistId)? findFirstTrack,
     Future<ColorScheme?> Function(BaseItemDto cover)? finampTheme,
-  }) => _watchArtworks(arguments, coverPath: coverPath, findFirstTrack: findFirstTrack, finampTheme: finampTheme);
+  }) => _watchArtworks(arguments, coverPath: coverPath, finampTheme: finampTheme);
 
   @visibleForTesting
   static Future<Map<String, Object>> watchArtworkEntry(

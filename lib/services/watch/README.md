@@ -101,7 +101,8 @@ play, pause, skip, loop and playback order. Other methods and actions are refuse
 - **Layout and Finamp's look** (sizes, cards, the press effect): `Layout.swift` and `CustomDesign/`.
 - **Covers and their colours**: `Artwork.swift` on the watch; `watch/watch_artwork.dart` and `watch/watch_theme.dart`
   on the phone.
-- **Logs**: `WatchLog.swift`. The watch keeps its own log and sends INFO and WARNING lines to Finamp's log in Remote.
+- **Logs**: `WatchLog.swift`. The watch keeps its own log and sends INFO and WARNING lines to Finamp's log,
+  in Remote and in Watch Mode (they arrive once the iPhone is back).
 - **Code taken from Finamp**: marked `// Finamp: `<file>`, `<name>`` (see "Copying Finamp's logic").
 
 ## Not in this PR
