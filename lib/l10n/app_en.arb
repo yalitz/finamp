@@ -3799,5 +3799,133 @@
     "quickSettingsLayoutLink": "All layout & theme settings",
     "quickSettingsAllSettingsLink": "All Settings",
     "quickSettingsNetworkLink": "Configure the local address for your server",
-  "loginFlowLocalNetworkServersNoResults": "No servers detected yet - you may need to manually enter the server address."
+  "loginFlowLocalNetworkServersNoResults": "No servers detected yet - you may need to manually enter the server address.",
+    "watchDifferentAccount": "Finamp on your iPhone is signed in to another account",
+    "@watchDifferentAccount": {
+        "description": "Error shown on the Apple Watch when Finamp on the iPhone is signed in to a different account."
+    },
+    "watchActionFailed": "Finamp couldn't do that on your iPhone",
+    "@watchActionFailed": {
+        "description": "Error shown on the Apple Watch when Finamp on the iPhone cannot complete a request."
+    },
+    "watchUpdateFinamp": "Update Finamp on your iPhone",
+    "@watchUpdateFinamp": {
+        "description": "Error shown on the Apple Watch when the iPhone does not support a requested action."
+    },
+    "watchLogIn": "Log in to your server in Finamp on your iPhone.",
+    "@watchLogIn": {
+        "description": "Error shown on the Apple Watch when the user must log in to Finamp on the iPhone."
+    },
+    "trackNoLongerInQueue": "That track is no longer in the queue",
+    "@trackNoLongerInQueue": {
+        "description": "Error shown on the Apple Watch when a selected track has been removed from the queue."
+    },
+    "unknownItem": "Unknown item",
+    "@unknownItem": {
+        "description": "Error shown on the Apple Watch when the requested item type or page is not recognized."
+    },
+    "downloadChanged": "Download changed",
+    "@downloadChanged": {
+        "description": "Error shown on the Apple Watch when a download page no longer matches the download offered by the iPhone."
+    },
+    "nothingToDownload": "Nothing to download",
+    "@nothingToDownload": {
+        "description": "Error shown on the Apple Watch when an item contains no tracks to download."
+    },
+    "watchItemDetailsTooLarge": "This item's details are too large to send to the watch",
+    "@watchItemDetailsTooLarge": {
+        "description": "Error shown on the Apple Watch when a single item has too much metadata to send to the watch."
+    },
+    "notACollection": "Not a collection",
+    "@notACollection": {
+        "description": "Error shown on the Apple Watch when the requested item is not a collection of tracks."
+    },
+    "itemNotFound": "Couldn't find this item",
+    "@itemNotFound": {
+        "description": "Error shown on the Apple Watch when the requested item cannot be found on the server."
+    },
+    "watchQuickActionsChanged": "Quick actions changed on your iPhone",
+    "@watchQuickActionsChanged": {
+        "description": "Error shown on the Apple Watch when its selected quick action no longer matches the iPhone configuration."
+    },
+    "watchOpenFinampForAction": "Open Finamp on your iPhone for this action",
+    "@watchOpenFinampForAction": {
+        "description": "Error shown on the Apple Watch when an action requires opening Finamp on the iPhone."
+    },
+    "watchTrackNotFound": "Couldn't find that track on your iPhone",
+    "@watchTrackNotFound": {
+        "description": "Error shown on the Apple Watch when the selected track is no longer in the list on the iPhone."
+    },
+    "watchServerRefused": "Your server refused it (error {status}). Sign in again in Finamp on your iPhone.",
+    "@watchServerRefused": {
+        "description": "Error shown on the Apple Watch when the server refuses a file download. The status token is replaced by the iPhone bridge.",
+        "placeholders": {
+            "status": {
+                "type": "String",
+                "example": "401"
+            }
+        }
+    },
+    "watchFileNotFound": "Your server doesn't have this file anymore (error 404).",
+    "@watchFileNotFound": {
+        "description": "Error shown on the Apple Watch when a file download returns HTTP 404."
+    },
+    "watchServerProblem": "Your server had a problem (error {status}).",
+    "@watchServerProblem": {
+        "description": "Error shown on the Apple Watch when a file download returns a server error. The status token is replaced by the iPhone bridge.",
+        "placeholders": {
+            "status": {
+                "type": "String",
+                "example": "500"
+            }
+        }
+    },
+    "watchServerError": "Your server answered with error {status}.",
+    "@watchServerError": {
+        "description": "Error shown on the Apple Watch when a file download returns another HTTP error. The status token is replaced by the iPhone bridge.",
+        "placeholders": {
+            "status": {
+                "type": "String",
+                "example": "408"
+            }
+        }
+    },
+    "watchFileTooLarge": "The file is larger than any track the watch takes ({mb} MB).",
+    "@watchFileTooLarge": {
+        "description": "Error shown on the Apple Watch when a file exceeds the download size limit. The mb token is replaced by the iPhone bridge.",
+        "placeholders": {
+            "mb": {
+                "type": "String",
+                "example": "200"
+            }
+        }
+    },
+    "watchFileNotKept": "Your iPhone couldn't keep the file; it may be out of space.",
+    "@watchFileNotKept": {
+        "description": "Error shown on the Apple Watch when the iPhone cannot save a downloaded file."
+    },
+    "watchFileOutsideServer": "This file isn't on the server Finamp is signed in to. Download it again.",
+    "@watchFileOutsideServer": {
+        "description": "Error shown on the Apple Watch when it asks the iPhone for a download from an address that isn't the user's server."
+    },
+    "watchDownloadWifiOnly": "Finamp downloads on Wi-Fi only (\"Require WiFi when downloading\"), and your iPhone isn't on Wi-Fi. Join Wi-Fi, or turn that setting off in Finamp's download settings.",
+    "@watchDownloadWifiOnly": {
+        "description": "Error shown on the Apple Watch when the iPhone cannot download a file because Wi-Fi is required."
+    },
+    "watchServerUnreachable": "Your iPhone couldn't reach your server",
+    "@watchServerUnreachable": {
+        "description": "Error shown on the Apple Watch when the iPhone cannot fetch a file. A colon and the system error details follow this text."
+    },
+    "watchFileNotSent": "The file couldn't be sent to the watch",
+    "@watchFileNotSent": {
+        "description": "Error shown on the Apple Watch when a file transfer fails. A colon and the system error details follow this text."
+    },
+    "watchServerSilent": "Your server sent nothing for a minute.",
+    "@watchServerSilent": {
+        "description": "Error shown on the Apple Watch when a file download from the server stalls for one minute."
+    },
+    "watchTransferSilent": "Nothing reached the watch for a minute. Keep the watch near your iPhone.",
+    "@watchTransferSilent": {
+        "description": "Error shown on the Apple Watch when a file transfer to the watch stalls for one minute."
+    }
 }

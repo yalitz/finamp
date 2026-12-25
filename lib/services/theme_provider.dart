@@ -260,83 +260,92 @@ class FinampThemeFromImage extends _$FinampThemeFromImage {
       image.dispose();
     }
 
-    // Calculate image average color
-    int population = 0;
-    double r = 0;
-    double g = 0;
-    double b = 0;
-    for (var color in palette.paletteColors) {
-      population += color.population;
-      r += color.color.r * color.population;
-      g += color.color.g * color.population;
-      b += color.color.b * color.population;
-    }
-    HSLColor average;
-    if (population == 0) {
-      return RawThemeResult.fromColors(Color.fromARGB(255, 0, 164, 220), Color.fromARGB(255, 0, 164, 220));
-    } else {
-      average = HSLColor.fromColor(
-        Color.from(alpha: 1.0, red: r / population, green: g / population, blue: b / population),
-      );
-    }
+    return rawThemeFromPalette(palette);
+  }
 
-    // Find the palette color most similar to average, disregarding brightness
-    double maxScore = 0.93;
-    Color? bestMatch;
-    for (var color in palette.paletteColors) {
-      final hslColor = HSLColor.fromColor(color.color);
-      final saturationScore = 0.4 * (1.0 - (hslColor.saturation - average.saturation).abs());
-      final hueScore = 0.6 * (1.0 - ((hslColor.hue - average.hue).abs() / 360.0));
-      final score = saturationScore + hueScore;
-      if (score > maxScore) {
-        maxScore = score;
-        bestMatch = color.color;
-      }
-    }
-    Color background;
-    // If we found a match beyond our minimum similarity score, use that at the target brightness instead of the average
-    // This can sometimes help with the background color feeling slightly off
-    if (bestMatch == null) {
-      background = average.toColor();
-    } else {
-      background = HSLColor.fromColor(bestMatch).withLightness(average.lightness).toColor();
-    }
+  ColorScheme _getColorScheme(RawThemeResult colors, Brightness brightness) => colorSchemeFromRawTheme(
+    colors,
+    brightness,
+    highContrast: ref.watch(finampSettingsProvider.useHighContrastColors),
+  );
+}
 
-    return RawThemeResult.fromColors(
-      palette.vibrantColor?.color ?? palette.dominantColor?.color ?? const Color.fromARGB(255, 0, 164, 220),
-      background,
+/// The two colours a cover's themes are made from: its vibrant colour, and the palette colour closest to its average
+/// hue and saturation, at the average's lightness. Public so the Apple Watch's colours are made the same way.
+RawThemeResult rawThemeFromPalette(PaletteGenerator palette) {
+  // Calculate image average color
+  int population = 0;
+  double r = 0;
+  double g = 0;
+  double b = 0;
+  for (var color in palette.paletteColors) {
+    population += color.population;
+    r += color.color.r * color.population;
+    g += color.color.g * color.population;
+    b += color.color.b * color.population;
+  }
+  HSLColor average;
+  if (population == 0) {
+    return RawThemeResult.fromColors(Color.fromARGB(255, 0, 164, 220), Color.fromARGB(255, 0, 164, 220));
+  } else {
+    average = HSLColor.fromColor(
+      Color.from(alpha: 1.0, red: r / population, green: g / population, blue: b / population),
     );
   }
 
-  ColorScheme _getColorScheme(RawThemeResult colors, Brightness brightness) {
-    final isDark = brightness == Brightness.dark;
-
-    final background = Color.alphaBlend(
-      isDark ? Colors.black.withValues(alpha: 0.675) : Colors.white.withValues(alpha: 0.675),
-      colors.background,
-    );
-
-    final accent = colors.highlight.atContrast(
-      ref.watch(finampSettingsProvider.useHighContrastColors) ? 8.0 : 5.5,
-      background,
-      isDark,
-    );
-
-    final surfaceText = Color.alphaBlend(
-      isDark ? Colors.white.withValues(alpha: 0.92) : Colors.black.withValues(alpha: 0.85),
-      colors.highlight,
-    );
-
-    return ColorScheme.fromSeed(
-      seedColor: accent,
-      brightness: brightness,
-      surface: background,
-      // We should probably set this ourselves, as otherwise it will be set based on the default
-      // surface color for the seed instead of our overridden value.
-      onSurface: surfaceText,
-      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-    );
+  // Find the palette color most similar to average, disregarding brightness
+  double maxScore = 0.93;
+  Color? bestMatch;
+  for (var color in palette.paletteColors) {
+    final hslColor = HSLColor.fromColor(color.color);
+    final saturationScore = 0.4 * (1.0 - (hslColor.saturation - average.saturation).abs());
+    final hueScore = 0.6 * (1.0 - ((hslColor.hue - average.hue).abs() / 360.0));
+    final score = saturationScore + hueScore;
+    if (score > maxScore) {
+      maxScore = score;
+      bestMatch = color.color;
+    }
   }
+  Color background;
+  // If we found a match beyond our minimum similarity score, use that at the target brightness instead of the average
+  // This can sometimes help with the background color feeling slightly off
+  if (bestMatch == null) {
+    background = average.toColor();
+  } else {
+    background = HSLColor.fromColor(bestMatch).withLightness(average.lightness).toColor();
+  }
+
+  return RawThemeResult.fromColors(
+    palette.vibrantColor?.color ?? palette.dominantColor?.color ?? const Color.fromARGB(255, 0, 164, 220),
+    background,
+  );
+}
+
+/// A theme from a cover's two colours ([rawThemeFromPalette]), at the contrast "Use High Contrast Colors" asks for.
+ColorScheme colorSchemeFromRawTheme(RawThemeResult colors, Brightness brightness, {required bool highContrast}) {
+  final isDark = brightness == Brightness.dark;
+
+  final background = Color.alphaBlend(
+    isDark ? Colors.black.withValues(alpha: 0.675) : Colors.white.withValues(alpha: 0.675),
+    colors.background,
+  );
+
+  final accent = colors.highlight.atContrast(highContrast ? 8.0 : 5.5, background, isDark);
+
+  final surfaceText = Color.alphaBlend(
+    isDark ? Colors.white.withValues(alpha: 0.92) : Colors.black.withValues(alpha: 0.85),
+    colors.highlight,
+  );
+
+  return ColorScheme.fromSeed(
+    seedColor: accent,
+    brightness: brightness,
+    surface: background,
+    // We should probably set this ourselves, as otherwise it will be set based on the default
+    // surface color for the seed instead of our overridden value.
+    onSurface: surfaceText,
+    dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+  );
 }
 
 ColorScheme getGrayTheme(Brightness brightness) {

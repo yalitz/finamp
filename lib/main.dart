@@ -345,7 +345,10 @@ Future<void> setupHive() async {
 }
 
 Future<void> _setupProviders() async {
-  var container = ProviderContainer(observers: [FinampProviderObserver()]);
+  var container = ProviderContainer(
+    // The Apple Watch app's observer only on iOS, so other platforms don't run it on every provider update.
+    observers: [FinampProviderObserver(), if (Platform.isIOS) WatchHandler.stateObserver],
+  );
   GetIt.instance.registerSingleton<ProviderContainer>(container);
   // Make sure that finampSettingsProvider always has a value available
   container.listen(finampSettingsProvider, (_, _) {});
@@ -841,14 +844,12 @@ class _FinampState extends State<Finamp> with WindowListener {
       // windowManager.setPreventClose(true); //!!! destroying the window manager instance doesn't seem to work on Windows release builds, the app just freezes instead
     }
 
-    // iOS-specific setup (CarPlay, Siri)
+    // iOS-specific setup (CarPlay, Siri, the Apple Watch app)
     if (Platform.isIOS) {
       GetIt.instance<CarPlayHelper>().setupCarplay();
       IosSiriHandler.setup();
+      WatchHandler.setup();
     }
-
-    // Apple Watch companion app (iOS only; a no-op elsewhere)
-    WatchHandler.setup();
   }
 
   void _handleAppLink(Uri uri, NavigatorState state) async {

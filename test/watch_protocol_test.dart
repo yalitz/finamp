@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 // Verifies that Swift, Dart, and watch_protocol.md declare the same requests and pushes.
 const _helper = 'lib/services/watch_helper.dart';
 const _protocol = 'lib/services/watch_protocol.md';
-const _watch = 'ios/FinampWatch Watch App/PhoneConnection.swift';
+const _watchApp = 'ios/FinampWatch Watch App';
 const _bridge = 'ios/Runner/WatchBridge.swift';
 
 Set<String> _names(String text, String pattern) =>
@@ -19,21 +19,41 @@ String _between(String text, String start, String end) {
 }
 
 void main() {
-  final helper = File(_helper).readAsStringSync();
+  final helper = [
+    File(_helper),
+    ...Directory('lib/services/watch').listSync().whereType<File>().where((f) => f.path.endsWith('.dart')),
+  ].map((f) => f.readAsStringSync()).join('\n');
   final protocol = File(_protocol).readAsStringSync();
-  final watch = File(_watch).readAsStringSync();
+  // Every watch source: each feature's requests are in its own folder (`Features/<Name>/`).
+  final watch = Directory(_watchApp)
+      .listSync(recursive: true)
+      .whereType<File>()
+      .where((f) => f.path.endsWith('.swift'))
+      .map((f) => f.readAsStringSync())
+      .join('\n');
   final bridge = File(_bridge).readAsStringSync();
 
-  // Match top-level request switch cases only.
-  final requestSwitch = _between(helper, 'switch (call.method) {', '\n          default:');
-  final handled = _names(requestSwitch, r"^          case '(\w+)':")..remove('watchState'); // iOS's own query
+  // The core's request table and each feature's (`requests:` in its `_WatchFeature`), top-level entries only.
+  final core = _between(helper, 'final Map<String, _WatchRequest> _coreRequests = {', '\n};');
+  final features = RegExp(r'^  requests: \{\n(.*?)^  \},|requests: \{([^\n]*)\}', multiLine: true, dotAll: true)
+      .allMatches(helper)
+      // A table the formatter keeps on one line lists its entries one per line here, as a longer table has them.
+      .map((match) => match.group(1) ?? match.group(2)!.replaceAll(RegExp(r",\s*"), "\n"))
+      .join('\n');
+  final handled = {..._names(core, r"^  '(\w+)':"), ..._names(features, r"^(?:    )?'(\w+)':")}
+    ..remove('watchState'); // iOS's own query
   final answeredNatively = _names(bridge, r'method == "(\w+)"');
   final sent = _names(watch, r'request\("(\w+)"');
   final documentedRequests = _names(_between(protocol, '## Requests', '## Pushes'), r'^\| `(\w+)` \|');
 
-  final pushed = _names(helper, r"_pushIfChanged\('(\w+)'")..addAll(_names(helper, r"invokeMethod\('(nowPlaying)'"));
-  final applied = _names(watch, r'values\["(\w+)"\]');
-  final relayed = _names(bridge, r'"(\w+)" where call\.arguments is'); // what iOS forwards to the watch
+  // The bridge's own pushes too (`systemVolume`, read on the iPhone without Flutter).
+  final bridgePushed = _names(bridge, r'push\(key: "(\w+)"');
+  final pushed = _names(helper, r"_pushIfChanged\('(\w+)'")
+    ..addAll(_names(helper, r"invokeMethod\('(nowPlaying)'"))
+    ..addAll(bridgePushed);
+  // Watch Mode's own Artists switch is applied under its own key; the phone never pushes one.
+  final applied = _names(watch, r'values\["(\w+)"\]')..remove('albumArtists');
+  final relayed = _names(bridge, r'"(\w+)" where call\.arguments is')..addAll(bridgePushed); // what iOS sends the watch
   final documentedPushes = _names(_between(protocol, '## Pushes', '## Flutter'), r'^\| `(\w+)` \|');
 
   test('every request the watch sends is answered on the phone', () {
@@ -42,6 +62,16 @@ void main() {
 
   test('the phone answers no request the watch never sends', () {
     expect(handled.difference(sent), isEmpty);
+  });
+
+  // The bridge's own calls into Finamp (and Finamp's into it) are refused when a watch message names them: one of them
+  // answers with the server's login header, which must never reach the watch.
+  test('every call the bridge itself makes into Finamp is refused from the watch', () {
+    final refused = _names(_between(bridge, 'static let ownCalls: Set<String> = [', ']'), r'"(\w+)"');
+    final ownCalls = _names(bridge, r'invokeMethod\("(\w+)"').difference(sent)
+      ..addAll(_names(bridge, r'^\s*case "(\w+)":'));
+    expect(ownCalls.difference(refused), isEmpty);
+    expect(refused, contains('watchFileAccess'));
   });
 
   test('watch_protocol.md lists exactly the requests the watch sends', () {
