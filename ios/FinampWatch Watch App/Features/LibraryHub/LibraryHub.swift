@@ -24,11 +24,17 @@ struct LibraryHub: View {
     // screens, its genre chip's swatch, and its download icon.
     // Finamp: `lib/screens/layout_settings_screen.dart`, `_LayoutSettingsScreenState.build` (disc, user, color_swatch),
     // `lib/components/MusicScreen/view_list_tile.dart`, `getViewIcon` (playlist)
-    private static let tabs: [(kind: LibraryKind, title: LocalizedStringKey, icon: String)] = [
-        (.albums, "Albums", "tabler-disc"), (.artists, "Artists", "tabler-user"),
-        (.playlists, "Playlists", "tabler-playlist"), (.tracks, "Tracks", "tabler-music"),
-        (.genres, "Genres", "tabler-color-swatch"), (.downloads, "Downloads", "tabler-download"),
-    ]
+    private static let tabs: [(kind: LibraryKind, title: LocalizedStringKey, icon: String)] =
+        (LibraryKind.order + [.downloads]).map { kind in
+            switch kind {
+            case .albums: (kind, "Albums", "tabler-disc")
+            case .artists: (kind, "Artists", "tabler-user")
+            case .playlists: (kind, "Playlists", "tabler-playlist")
+            case .tracks: (kind, "Tracks", "tabler-music")
+            case .genres: (kind, "Genres", "tabler-color-swatch")
+            case .downloads: (kind, "Downloads", "tabler-download")
+            }
+        }
 
     // Smaller than the body text, and growing with Text Size up to the body's size at Large, which it reaches at the
     // largest Text Size.

@@ -557,19 +557,10 @@ final class DownloadStore {
     // Worked out once per change of the index, as `allTracks`: a genre page asks once per artist.
     func collections() -> [JFItem] {
         if let memo = collectionsMemo, memo.revision == revision.value { return memo.items }
-        // Finamp's Downloads order: playlists, artists, albums, genres, then tracks downloaded on their own.
-        // Finamp: `lib/screens/downloads_screen.dart`, `DownloadsScreen.build`
-        func rank(_ item: JFItem) -> Int {
-            switch item.type {
-            case "Playlist": 0
-            case "MusicArtist": 1
-            case "MusicAlbum": 2
-            case "MusicGenre": 3
-            default: 4
-            }
-        }
+        // The groups of Finamp's Downloads screen, in the watch's own order of the kinds.
         let items = index.collections.values.map(\.item).sorted {
-            rank($0) != rank($1) ? rank($0) < rank($1) : ($0.name ?? "").localizedStandardCompare($1.name ?? "") == .orderedAscending
+            let (first, second) = (LibraryKind.rank(itemType: $0.type), LibraryKind.rank(itemType: $1.type))
+            return first != second ? first < second : ($0.name ?? "").localizedStandardCompare($1.name ?? "") == .orderedAscending
         }
         collectionsMemo = (revision.value, items)
         return items

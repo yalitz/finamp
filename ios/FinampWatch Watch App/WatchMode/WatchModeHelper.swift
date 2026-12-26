@@ -241,7 +241,7 @@ final class WatchModeHelper {
         let offset = max(0, args["offset"] as? Int ?? 0)
         let limit = min(max(args["limit"] as? Int ?? Self.pageLimit, 1), Self.pageLimit)
         let items: [JFItem]
-        // Playlists, artists, albums, genres, then the tracks downloaded on their own, as Finamp's own Downloads list.
+        // By kind (`LibraryKind.order`).
         if type == "downloads" {
             items = narrowed(downloads.collections(), by: args)
         } else if type.hasPrefix("favorite") {
@@ -495,7 +495,7 @@ final class WatchModeHelper {
     // Each kind matched by name without case, as Finamp's offline lists filter by name.
     // Finamp: `lib/services/downloads_service.dart`, `DownloadsService.getAllCollections`
     private func search(_ query: String) -> [String: Any] {
-        let sections = ["artists", "albums", "playlists", "genres", "tracks"]
+        let sections = LibraryKind.order.map(\.type)
         // Artists as the phone's search lists them (`watch_search.dart`): album artists, then the artists credited only
         // on tracks.
         let matches = { (artist: JFItem) in (artist.name ?? "").localizedCaseInsensitiveContains(query) }
@@ -582,7 +582,7 @@ final class WatchModeHelper {
 
     // Every tab's sort and order and the global filters, pushed as the phone's `listOptions` (the watch's own here).
     private func allListOptions() -> [String: Any] {
-        let tabs = ["albums", "artists", "playlists", "genres", "tracks"]
+        let tabs = LibraryKind.order.map(\.type)
         var sorts: [String: Any] = [:]
         for tab in tabs {
             if let options = try? listOptions(["type": tab], writing: false) {

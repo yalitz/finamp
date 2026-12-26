@@ -59,6 +59,7 @@ let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuid
 SWIFT
 sed -n '/^nonisolated enum ShortChip:/,/^}/p' "$watch/NowPlayingStore.swift"
 sed -n '/^nonisolated struct JFItem:/,/^}/p' "$watch/WatchMode/WatchModeTypes.swift"
+sed -n '/^enum LibraryKind:/,/^}/p' "$watch/LibraryPages.swift"
 sed -n '/^final class DownloadStore {/,/^}/p; /^nonisolated extension KeyedDecodingContainer {/,/^}/p' "$watch/WatchMode/DownloadStore.swift" |
     sed -e 's/= URL.applicationSupportDirectory.appending(path: "Downloads"/= scratch.appending(path: "Downloads"/' \
         -e 's/^    private init() {/    init() {/'

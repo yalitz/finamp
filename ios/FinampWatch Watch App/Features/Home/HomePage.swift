@@ -226,22 +226,7 @@ struct SearchResultsView: View {
                 } else {
                     // A List like the other pages, for watchOS's shrinking rows and its own row backgrounds.
                     List {
-                        ForEach(cardGroups(results), id: \.title) { group in
-                            HomeSection(title: group.title, items: group.items) { item in
-                                HomeCard(item: item, circular: group.kind == .artists) { open(group.open(item)) }
-                            }
-                        }
-                        HomeSection(title: String(localized: "Tracks"), items: results.tracks) { track in
-                            TrackRow(
-                                track: track,
-                                play: { try await PhoneConnection.shared.play("search", startId: track.id, extra: ["query": query]) },
-                                onPlayed: onPlay
-                            )
-                        }
-                        // After the tracks.
-                        HomeSection(title: String(localized: "Genres"), items: results.genres) { genre in
-                            HomeCard(item: genre) { open(.genre(genre)) }
-                        }
+                        ForEach(LibraryKind.order, id: \.self) { kind in section(kind, of: results) }
                     }
                     .homeCardList()
                 }
@@ -268,15 +253,40 @@ struct SearchResultsView: View {
         }
     }
 
-    // The results' card sections, in the watch's order (Finamp's `lib/services/music_providers.dart`, `globalSearch`,
-    // returns one list, not sections); each opens its item's page.
-    private func cardGroups(_ results: SearchResults) -> [(title: String, items: [LibraryItem], kind: LibraryKind, open: (LibraryItem) -> LibraryDestination)] {
-        [
-            (String(localized: "Artists"), results.artists, .artists, { .artistAlbums($0) }),
-            (String(localized: "Performing Artists"), results.performingArtists, .artists, { .artistAlbums($0) }),
-            (String(localized: "Albums"), results.albums, .albums, { .tracks($0, type: "albums") }),
-            (String(localized: "Playlists"), results.playlists, .playlists, { .tracks($0, type: "playlists") }),
-        ]
+    // One kind's results, in the watch's order of the kinds (Finamp's `lib/services/music_providers.dart`,
+    // `globalSearch`, returns one list, not sections); each opens its item's page.
+    @ViewBuilder
+    private func section(_ kind: LibraryKind, of results: SearchResults) -> some View {
+        switch kind {
+        case .albums:
+            cards(kind.title, results.albums) { .tracks($0, type: "albums") }
+        case .artists:
+            cards(kind.title, results.artists, circular: true) { .artistAlbums($0) }
+            cards(String(localized: "Performing Artists"), results.performingArtists, circular: true) { .artistAlbums($0) }
+        case .playlists:
+            cards(kind.title, results.playlists) { .tracks($0, type: "playlists") }
+        case .tracks:
+            HomeSection(title: kind.title, items: results.tracks) { track in
+                TrackRow(
+                    track: track,
+                    play: { try await PhoneConnection.shared.play("search", startId: track.id, extra: ["query": query]) },
+                    onPlayed: onPlay
+                )
+            }
+        case .genres:
+            cards(kind.title, results.genres) { .genre($0) }
+        case .downloads:
+            EmptyView()
+        }
+    }
+
+    private func cards(
+        _ title: String, _ items: [LibraryItem], circular: Bool = false,
+        destination: @escaping (LibraryItem) -> LibraryDestination
+    ) -> some View {
+        HomeSection(title: title, items: items) { item in
+            HomeCard(item: item, circular: circular) { open(destination(item)) }
+        }
     }
 }
 

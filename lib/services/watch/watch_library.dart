@@ -243,8 +243,8 @@ SortAndFilterController _tabSortController(ContentType tab) {
   );
 }
 
-// The watch's library tabs.
-const _watchTabs = ['albums', 'artists', 'playlists', 'genres', 'tracks'];
+// The watch's library tabs, in its one order of the kinds (`LibraryKind.order`, `LibraryPages.swift`).
+const _watchTabs = ['albums', 'artists', 'playlists', 'tracks', 'genres'];
 
 // Of Finamp's library settings the watch follows one, which decides which downloads Finamp itself has.
 // Finamp: `lib/services/music_screen_provider.dart`, `_buildHomeSectionItemsOffline`
@@ -769,17 +769,8 @@ Future<List<BaseItemDto>> _downloads() async {
       .map((stub) => stub.finampCollection?.item ?? stub.baseItem)
       .nonNulls
       .toList();
-  // Finamp: `lib/screens/downloads_screen.dart`, `DownloadsScreen.build`
-  return [
-    ...section(DownloadsScreenCategory.playlists),
-    ...section(DownloadsScreenCategory.artists),
-    ...section(DownloadsScreenCategory.albums),
-    // Downloaded genres, before the tracks as on Finamp's Downloads screen.
-    // Finamp: `lib/screens/downloads_screen.dart`, `DownloadsScreen.build`
-    ...section(DownloadsScreenCategory.genres),
-    // Tracks downloaded on their own, last as on Finamp's Downloads screen.
-    ...section(DownloadsScreenCategory.tracks),
-  ];
+  // The groups of Finamp's Downloads screen, in the watch's own order of the kinds.
+  return [for (final tab in _watchTabs) ...section(DownloadsScreenCategory.values.byName(tab))];
 }
 
 // A card's heart, as Finamp's own state has it (a change made in Finamp shows before the server answers): every card

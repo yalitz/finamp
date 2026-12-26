@@ -4,6 +4,23 @@ import SwiftUI
 enum LibraryKind: String {
     case artists, albums, playlists, tracks, genres, downloads
 
+    // The one order of the kinds, for every page that lists them: the Library's tabs, Downloads and the search.
+    // `_watchTabs` (`lib/services/watch/watch_library.dart`) is the same, for the phone's downloads.
+    static let order: [LibraryKind] = [.albums, .artists, .playlists, .tracks, .genres]
+
+    // Where a Jellyfin item of this type comes in that order.
+    static func rank(itemType: String?) -> Int {
+        let kind: LibraryKind? = switch itemType {
+        case "MusicAlbum": .albums
+        case "MusicArtist": .artists
+        case "Playlist": .playlists
+        case "Audio": .tracks
+        case "MusicGenre": .genres
+        default: nil
+        }
+        return kind.flatMap(order.firstIndex) ?? order.count
+    }
+
     var type: String { rawValue }
 
     // Finamp: `lib/l10n/app_en.arb`, `tracks`
