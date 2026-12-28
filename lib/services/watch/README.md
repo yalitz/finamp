@@ -64,7 +64,8 @@ filtered, counted or labelled, when something plays, retries or fails), search F
 - A deliberate difference, or a rule Finamp has no counterpart for (watchOS layout, the crown, WatchConnectivity,
   the watch's own downloads and player), says why in its comment.
 
-`test/test_watch_citations.sh` checks that every cited file exists and still has the names cited after it.
+`test/test_watch_citations.sh` checks that every cited file exists and still has the names cited after it. After Finamp
+changes, `--since <commit>` lists the cited code that differs from that commit and the watch files that follow it.
 
 ## How a request travels
 

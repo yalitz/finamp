@@ -408,6 +408,7 @@ Future<void> _playTracksPage(Map<String, dynamic> arguments) async {
 }
 
 // Keep a tapped entry within Finamp's queue limit before QueueService truncates the list.
+// Finamp: `lib/services/queue_service.dart`, `QueueService.startPlayback`
 // A seed makes the shuffled choice independent of playback state.
 ({List<BaseItemDto> tracks, int? startingIndex}) _watchPlaybackSelection(
   List<BaseItemDto> tracks, {

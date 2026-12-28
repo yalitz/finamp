@@ -328,6 +328,8 @@ Future<List<BaseItemDto>> _afterLetters(
 
 // Whether an item is listed under a letter: Finamp's own bucket ("A" to "Z", "#" for the rest), and "*" for the
 // names whose first character sorts after "z", which "#" then leaves out.
+// Finamp: `lib/services/music_screen_provider.dart`, `letterBucketOf`
+// Finamp: `lib/models/jellyfin_models.dart`, `BaseItemDto.nameForSorting`
 bool _underLetter(BaseItemDto item, String letter) {
   final name = item.nameForSorting ?? item.name ?? "";
   final afterLetters = name.isNotEmpty && name.runes.first > 0x7A;

@@ -2,8 +2,9 @@ name: Watch tests
 
 # The Apple Watch app's tests: the phone side's Dart tests (`test/watch_*_test.dart`, which also check that the Swift,
 # the Dart and the protocol document list the same requests), the watch's citations of Finamp's code (each cited
-# file and name still exists), and Swift scripts for the watch's cover store, request scheduler and downloads index
-# and the iPhone's address check and call pause.
+# file and name still exists; the cited code a pull request changes is listed), and Swift scripts for the watch's cover store, request scheduler and downloads index
+# and the iPhone's address check and call pause. The phone side calls and copies Finamp's code, so any change in `lib`
+# runs them.
 on:
   pull_request:
     paths:
@@ -13,17 +14,13 @@ on:
       - 'ios/Runner/WatchBridge.swift'
       - 'ios/Runner/AppDelegate.swift'
       - 'ios/Runner.xcodeproj/**'
-      - 'lib/main.dart'
-      - 'lib/l10n/app_en.arb'
-      - 'lib/services/watch_helper.dart'
-      - 'lib/services/watch/**'
-      - 'lib/services/watch_protocol.md'
-      - 'lib/services/theme_provider.dart'
+      - 'lib/**'
       - 'test/watch_*'
       - 'test/test_watch_*.sh'
       - '.github/workflows/watch-tests.yml'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      - '.flutter-version'
 
 jobs:
   watch-dart-tests:
@@ -32,16 +29,22 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 2 # the merge commit and the branch it goes into, to compare the cited code
+      - name: Determine Flutter version
+        id: flutter-version
+        uses: ./.github/actions/flutter-version
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          flutter-version: ${{ steps.flutter-version.outputs.version }}
       - name: Get dependencies
         run: flutter pub get
       - name: Watch tests
         run: flutter test test/watch_*_test.dart
       - name: Finamp citations
-        run: bash test/test_watch_citations.sh
+        run: bash test/test_watch_citations.sh --since HEAD^1
   watch-swift-tests:
     name: Watch app Swift tests
     # The scripts need Swift 6.2 (Xcode 26) for `-default-isolation MainActor`.

@@ -633,6 +633,7 @@ void _clearAccountCaches() {
 
 // The addresses the bridge may fetch a watch's file from, and the headers it adds itself. The local address counts only
 // when Finamp is set to use it: a page built on one of the two still downloads after Finamp switches to the other.
+// Finamp: `lib/services/finamp_user_helper.dart`, `FinampUserHelper.buildHeaders`
 Map<String, Object>? _watchFileAccess(Object? account) {
   final user = GetIt.instance<FinampUserHelper>().currentUser;
   if (user == null || account is! String || account.isEmpty || account != _account()) return null;

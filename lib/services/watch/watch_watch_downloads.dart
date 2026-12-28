@@ -64,6 +64,7 @@ Map<String, Object> _watchDownloadItem(BaseItemDto item) {
   };
   // Finamp's name to sort it by, including the clean name for tracks, so Watch Mode lists it where Finamp does.
   // Sent only when it differs from the name.
+  // Finamp: `lib/models/jellyfin_models.dart`, `BaseItemDto.nameForSorting`
   final sortKey = item.nameForSorting;
   if (sortKey != null && sortKey != item.name) row['SortName'] = sortKey;
   // An artist can have an ID without a name. WatchConnectivity dictionaries cannot carry null values.
