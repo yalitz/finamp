@@ -407,23 +407,50 @@ Future<void> _playTracksPage(Map<String, dynamic> arguments) async {
   );
 }
 
+// Keep a tapped entry within Finamp's queue limit before QueueService truncates the list.
+// A seed makes the shuffled choice independent of playback state.
+({List<BaseItemDto> tracks, int? startingIndex}) _watchPlaybackSelection(
+  List<BaseItemDto> tracks, {
+  required int limit,
+  String? startId,
+  String? playlistEntryId,
+  int? shuffleSeed,
+}) {
+  // A playlist entry names its own place: the same track can appear more than once.
+  final byEntry = playlistEntryId == null ? -1 : tracks.indexWhere((track) => track.playlistItemId == playlistEntryId);
+  final index = byEntry >= 0 ? byEntry : tracks.indexWhere((track) => track.id.raw == startId);
+  if (index < 0 || tracks.length <= limit) return (tracks: tracks, startingIndex: index < 0 ? null : index);
+  if (shuffleSeed != null) {
+    final rest = [...tracks.take(index), ...tracks.skip(index + 1)]..shuffle(Random(shuffleSeed));
+    return (tracks: [tracks[index], ...rest.take(limit - 1)], startingIndex: 0);
+  }
+  // Finamp: `lib/services/music_providers.dart`, `getPlayableSlice`
+  final before = min(limit - 1, min(20, (limit / 10.0).ceil()));
+  final start = min(max(0, index - before), tracks.length - limit);
+  return (tracks: tracks.sublist(start, start + limit), startingIndex: index - start);
+}
+
 Future<void> _playTrackList(List<BaseItemDto> tracks, Map<String, dynamic> arguments, QueueItemSource source) async {
   if (tracks.isEmpty) throw PlatformException(code: "empty", message: GlobalSnackbar.requireL10n.nothingFoundToPlay);
   final startId = arguments['startId'] as String?;
-  // A playlist entry names its own place: the same track can be in a playlist more than once.
-  final entry = arguments['playlistEntryId'] as String?;
-  final byEntry = entry == null ? -1 : tracks.indexWhere((track) => track.playlistItemId == entry);
-  final startingIndex = byEntry >= 0 ? byEntry : tracks.indexWhere((track) => track.id.raw == startId);
-  // Never start another track in its place (e.g. a favourite past the queue limit)
-  if (startId != null && startingIndex < 0) {
+  final shuffle = arguments['shuffle'] as bool? ?? false;
+  final selection = _watchPlaybackSelection(
+    tracks,
+    limit: FinampSettingsHelper.finampSettings.playerQueueLimit ?? DefaultSettings.playerQueueLimit,
+    startId: startId,
+    playlistEntryId: arguments['playlistEntryId'] as String?,
+    shuffleSeed: shuffle ? Random().nextInt(1 << 32) : null,
+  );
+  // Never start another track in its place.
+  if (startId != null && selection.startingIndex == null) {
     throw PlatformException(code: "changed", message: GlobalSnackbar.requireL10n.watchTrackNotFound);
   }
   await _startQueue(
     () => GetIt.instance<QueueService>().startPlayback(
-      items: tracks,
+      items: selection.tracks,
       source: source,
-      order: (arguments['shuffle'] as bool? ?? false) ? FinampPlaybackOrder.shuffled : FinampPlaybackOrder.linear,
-      startingIndex: startingIndex < 0 ? null : startingIndex,
+      order: shuffle ? FinampPlaybackOrder.shuffled : FinampPlaybackOrder.linear,
+      startingIndex: selection.startingIndex,
     ),
   );
 }

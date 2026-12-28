@@ -631,7 +631,7 @@ Future<({List<BaseItemDto> items, int? total})> _query(
 }
 
 // A row's subtitle by Finamp's rule for its list tiles, which needs a screen (`BuildContext`) and so can't be called
-// here: an album's album artists sorted by name when it has several or they differ from its album artist, else its
+// here: an album's album artists in their own order when it has several or they differ from its album artist, else its
 // album artist; anything else its artists. An unknown artist is left empty (Finamp writes "Unknown Artist").
 // Finamp: `lib/services/generate_subtitle.dart`, `generateSubtitle`
 String _subtitle(BaseItemDto item) {
@@ -640,7 +640,7 @@ String _subtitle(BaseItemDto item) {
   }
   final albumArtists = item.albumArtists ?? const <NameIdPair>[];
   if (albumArtists.isNotEmpty && (albumArtists.length > 1 || albumArtists.first.name != item.albumArtist)) {
-    return albumArtists.sortedBy((artist) => artist.name ?? "").map((artist) => artist.name ?? "").join(", ");
+    return albumArtists.map((artist) => artist.name ?? "").join(", ");
   }
   return item.albumArtist ?? item.artists?.join(", ") ?? "";
 }

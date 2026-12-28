@@ -672,11 +672,11 @@ final class WatchModeHelper {
         remember(item)
         let album = item.type == "MusicAlbum"
         let artists = item.artists.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") }
-        // An album's subtitle as Finamp's: its album artists by name when there are several or they differ from its
-        // album-artist text, else that text.
+        // An album's subtitle as Finamp's: its album artists in their own order when there are several or they differ
+        // from its album-artist text, else that text.
         let named = item.albumArtists ?? []
         let albumArtist = !named.isEmpty && (named.count > 1 || named.first?.name != item.albumArtist)
-            ? named.map { $0.name ?? "" }.sorted().joined(separator: ", ") : item.albumArtist ?? named.first?.name
+            ? named.map { $0.name ?? "" }.joined(separator: ", ") : item.albumArtist ?? named.first?.name
         // A BlurHash is a few dozen characters; a longer text isn't one.
         let blurHash = item.blurHash.count <= 100 ? item.blurHash : ""
         var row: [String: Any] = [
@@ -747,7 +747,7 @@ final class WatchModeHelper {
     private func queueRow(_ entry: QueueEntry) -> [String: Any] {
         var result = row(entry.track)
         result["entryId"] = entry.id
-        result["subtitle"] = Self.capped(entry.track.artists?.sorted().joined(separator: ", "))
+        result["subtitle"] = Self.capped(entry.track.artists?.joined(separator: ", "))
         return result
     }
 
@@ -987,8 +987,8 @@ final class WatchModeHelper {
             if info.features == nil { features.append(ext.uppercased()) }
             if info.shortFeatures == nil { shortFeatures.append(["type": "format", "codec": ext.uppercased()]) }
         }
-        // Finamp names the artists in alphabetical order here.
-        let artists = (track.artists ?? []).sorted().joined(separator: ", ")
+        // Finamp keeps the artists in their own order here.
+        let artists = (track.artists ?? []).joined(separator: ", ")
         var state: [String: Any] = [
             "hasTrack": true,
             "id": track.id,

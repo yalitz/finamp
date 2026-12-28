@@ -51,9 +51,9 @@ final class NowPlayingBridge {
             MPNowPlayingInfoPropertyElapsedPlaybackTime: player.position,
             MPNowPlayingInfoPropertyPlaybackRate: player.advancing ? 1.0 : 0.0,
         ]
-        // The artists by name, as Finamp gives the system's Now Playing.
+        // The artists in their own order, as Finamp gives the system's Now Playing.
         // Finamp: `lib/services/queue_service.dart`, `QueueService.generateMediaItem`
-        if let artist = track.artists?.sorted().joined(separator: ", ") ?? track.albumArtist { info[MPMediaItemPropertyArtist] = artist }
+        if let artist = track.artists?.joined(separator: ", ") ?? track.albumArtist { info[MPMediaItemPropertyArtist] = artist }
         if let album = track.album { info[MPMediaItemPropertyAlbumTitle] = album }
         if track.seconds > 0 { info[MPMediaItemPropertyPlaybackDuration] = track.seconds }
         // The cover, as Finamp gives the system the playing track's (its downloaded image); without one the system

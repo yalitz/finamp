@@ -379,7 +379,11 @@ Future<File?> _fullCoverFile(BaseItemDto item, String label) async {
   final url = GetIt.instance<JellyfinApiHelper>().getImageUrl(item: item, quality: null, format: null);
   if (url == null) return null;
   try {
-    final info = await DefaultCacheManager().downloadFile(url.toString(), key: key);
+    final info = await DefaultCacheManager().downloadFile(
+      url.toString(),
+      key: key,
+      authHeaders: GetIt.instance<FinampUserHelper>().authorizationHeaders,
+    );
     return info.file;
   } catch (e) {
     _logger.warning("$label: full cover download failed", e);
@@ -686,7 +690,11 @@ Future<_Cover?> _artwork(String id, int size, String imageId, String imageTag, S
     return null;
   }
   try {
-    final fetched = await _watchCoverCache.downloadFile(url.toString(), key: key);
+    final fetched = await _watchCoverCache.downloadFile(
+      url.toString(),
+      key: key,
+      authHeaders: GetIt.instance<FinampUserHelper>().authorizationHeaders,
+    );
     _logger.fine("Watch artwork for $id: from the server");
     return ready(fetched.file.path);
   } on HttpExceptionWithStatus catch (e) {

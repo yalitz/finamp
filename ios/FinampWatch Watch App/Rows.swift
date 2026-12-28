@@ -363,11 +363,11 @@ struct ArtistChipsLine: View {
     var touchEdges: Edge.Set = .all
     let open: (LibraryItem) -> Void
 
-    // As Finamp's line: each artist once by ID, sorted by name; without any, one "Unknown Artist" chip.
+    // As Finamp's line: each artist once by ID, in its own order; without any, one "Unknown Artist" chip.
     // Finamp: `lib/components/PlayerScreen/artist_chip.dart`, `ArtistChips.build`
     private var shown: [LibraryItem] {
         var seen = Set<String>()
-        return artists.filter { seen.insert($0.id).inserted }.sorted { $0.name < $1.name }
+        return artists.filter { seen.insert($0.id).inserted }
     }
 
     var body: some View {

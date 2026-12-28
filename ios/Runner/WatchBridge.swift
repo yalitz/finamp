@@ -538,8 +538,8 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
                     replyHandler(["error": self.text("watchDifferentAccount", "Finamp on your iPhone is signed in to another account"), "code": "account"])
                     return
                 }
-                // The server's addresses and the login header come from Finamp for this fetch only: the watch never
-                // has the header, and nothing outside the user's own server is fetched (`WatchFileAccess`). Every
+                // The server's addresses and request headers come from Finamp for this fetch only: the watch never
+                // has the headers, and nothing outside the user's own server is fetched (`WatchFileAccess`). Every
                 // way this can fail refuses the file; none falls back to anything the watch sent.
                 guard let channel = watchChannel else {
                     replyHandler(["error": "Finamp is still starting", "code": "starting"])
@@ -551,7 +551,8 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
                         return
                     }
                     guard let access = result as? [String: Any], let bases = access["bases"] as? [String],
-                          let authorization = access["authorization"] as? String, !authorization.isEmpty else {
+                          let headers = access["headers"] as? [String: String],
+                          let authorization = headers["Authorization"], !authorization.isEmpty else {
                         replyHandler(["error": self.text("watchDifferentAccount", "Finamp on your iPhone is signed in to another account"), "code": "account"])
                         return
                     }
@@ -560,7 +561,7 @@ private final class WatchBridge: NSObject, WCSessionDelegate {
                         replyHandler(["error": self.text("watchFileOutsideServer", "This file isn't on the server Finamp is signed in to. Download it again."), "code": "refused"])
                         return
                     }
-                    watchFiles.start(description, url: url, account: account, authorization: authorization, wifiOnly: wifiOnly)
+                    watchFiles.start(description, url: url, account: account, headers: headers, wifiOnly: wifiOnly)
                     replyHandler(["result": "started"])
                 }
             }
@@ -619,7 +620,7 @@ private let watchFiles = WatchFileRelay()
 
 // Files for the watch's downloads, fetched here and sent with WatchConnectivity: the watch needs no connection of its
 // own, and can't reach a server the iPhone reaches only through its own network (a VPN such as Tailscale, a home
-// network). Each file is fetched with the authorization the watch keeps for it, honours Finamp's "Wi-Fi only" on the
+// network). Each file is fetched with Finamp's request headers, honours Finamp's "Wi-Fi only" on the
 // iPhone, and is sent as soon as it's here. One that shows no progress for `silentLimit` (from the server, then on its
 // way to the watch) is given up, and the watch told; the watch gives up on its side after the same time without a word.
 private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
@@ -673,7 +674,7 @@ private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
     }
 
     // Main queue. A file already on its way isn't fetched twice (the watch asks again after a dropped answer).
-    func start(_ description: String, url: URL, account: String, authorization: String, wifiOnly: Bool) {
+    func start(_ description: String, url: URL, account: String, headers: [String: String], wifiOnly: Bool) {
         if let existing = jobs[description] {
             // The same file, or an adopted transfer with no source address: it is already on its way.
             guard let source = existing.url, source != url else { return }
@@ -684,7 +685,7 @@ private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
             jobs[description] = nil
         }
         var request = URLRequest(url: url)
-        request.setValue(authorization, forHTTPHeaderField: "Authorization")
+        request.allHTTPHeaderFields = headers
         // Finamp: `lib/services/downloads_service.dart`, `DownloadsService`
         request.allowsCellularAccess = !wifiOnly
         let task = session.downloadTask(with: request)
@@ -700,7 +701,7 @@ private final class WatchFileRelay: NSObject, URLSessionDownloadDelegate {
     // A file larger than any track (`maxBytes`, 200 MB) is stopped rather than filling the iPhone.
     private static let maxBytes: Int64 = 200 << 20
 
-    // The login header goes only to the server it was meant for: a redirect to another scheme, host or port (an https
+    // The request headers go only to the server they are meant for: a redirect to another scheme, host or port (an https
     // to http downgrade included) is refused, and the fetch fails as a refusal.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {

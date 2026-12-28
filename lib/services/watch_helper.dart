@@ -128,7 +128,25 @@ class WatchHandler {
   static Map<String, Object> watchFavoritesHeader(int? total, ContentType tab) => _favoritesHeader(total, tab);
 
   @visibleForTesting
+  static String watchSubtitle(BaseItemDto item) => _subtitle(item);
+
+  @visibleForTesting
   static List<Map<String, Object>> watchRows(List<BaseItemDto> items) => _rows(items);
+
+  @visibleForTesting
+  static ({List<BaseItemDto> tracks, int? startingIndex}) watchPlaybackSelection(
+    List<BaseItemDto> tracks, {
+    required int limit,
+    String? startId,
+    String? playlistEntryId,
+    int? shuffleSeed,
+  }) => _watchPlaybackSelection(
+    tracks,
+    limit: limit,
+    startId: startId,
+    playlistEntryId: playlistEntryId,
+    shuffleSeed: shuffleSeed,
+  );
 
   @visibleForTesting
   static Map<String, Object> watchQueueRow(FinampQueueItem track) => _queueRow(track);
@@ -354,7 +372,7 @@ void _setup() {
       return null;
     }
     // The bridge's own call before it fetches a file for the watch (`WatchFileRelay`): the server's addresses and the
-    // login header, which never go to the watch. Null when signed out or signed in to another account.
+    // request headers, which never go to the watch. Null when signed out or signed in to another account.
     if (call.method == 'watchFileAccess') return _watchFileAccess(arguments['account']);
     // Not what was searched for (a search, or playing one of its results), so Finamp's log can be shared. Built only
     // when Finamp keeps it (Verbose Logging).
@@ -613,14 +631,14 @@ void _clearAccountCaches() {
   _cachesAccount = _account();
 }
 
-// The addresses the bridge may fetch a watch's file from, and the header it adds itself. The local address counts only
+// The addresses the bridge may fetch a watch's file from, and the headers it adds itself. The local address counts only
 // when Finamp is set to use it: a page built on one of the two still downloads after Finamp switches to the other.
 Map<String, Object>? _watchFileAccess(Object? account) {
   final user = GetIt.instance<FinampUserHelper>().currentUser;
   if (user == null || account is! String || account.isEmpty || account != _account()) return null;
   return {
     'bases': [user.publicAddress, if (user.preferLocalNetwork && user.localAddress.isNotEmpty) user.localAddress],
-    'authorization': GetIt.instance<FinampUserHelper>().authorizationHeaders[FinampUserHelper.httpAuthorizationHeader]!,
+    'headers': GetIt.instance<FinampUserHelper>().authorizationHeaders,
   };
 }
 

@@ -118,7 +118,10 @@ Tracks and Artists lists opened from a genre.
 another alphabet, listed last name first) narrows `artists`, `albums`, `playlists`, `genres`, `tracks` or `downloads`
 (filtered on the phone) to the names starting with it: Finamp's letter filter, by name; for `tracks` online the
 server's search for the letter, which lists those names first, in the server's order, and for `#` and `*` the list by
-name from its start or its end (a track's sort name starts with its disc and track number, so the letter filter can't);
+name from its start or its end (the server's track SortName starts with its disc and track number, so its letter
+filter can't). Remote buckets online tracks by raw title; Watch Mode and Finamp bucket by `nameForSorting`, which
+cleans accents, case and punctuation for tracks. These buckets can differ.
+
 `search` narrows a library tab (or `downloads`) to matching names; `unplayed` applies Finamp's session-only Unplayed
 filter to a library tab. The optional `genreId` filters the Albums, Tracks or Artists tab in the current library with
 the same tab options.
@@ -238,7 +241,9 @@ plays the same list.
 `downloads` + `startId` (the tracks downloaded on their own).
 
 **`play` result:** `true`, once the new queue plays, or as soon as Finamp starts fading the old track out (the watch
-then shows that fade).
+then shows that fade). With a tapped entry in a list longer than Finamp's player queue limit, the phone
+selects a window containing that entry and corrects its starting index. With shuffle it keeps the tapped entry and
+chooses the rest at random from the whole list. Without a tapped entry Finamp handles the limit itself.
 
 **`genreInfo` result:** `{tracks, albums, artists}`: the genre page's three counts in the current library and its
 playback choices.
@@ -271,7 +276,7 @@ uses the queue entry's `entryId`.
 **`watchDownload` args:** `id`, `transcode`, `kbps?`, `offer?`, `offset`.
 
 **`watchDownload` result** (item fields are in Download item schema below): `{offer, requireWifiForDownloads,
-collection, tracks: [{item, url, extension, features, shortFeatures}], covers, colors, total, next}`. The page carries no login: the watch never holds the server's header.
+collection, tracks: [{item, url, extension, features, shortFeatures}], covers, colors, total, next}`. The page carries no login: the watch never holds the server's request headers.
 Start at zero and follow `next` until null (absent over WatchConnectivity). Each page uses the list reply budget and
 contains at least one remaining track. Sync starts without an offer and echoes the first page’s offer to keep its
 profile (this watch asks no transcoding question). `kbps` (the watch's choice: 320, 256, 128 or 64) transcodes in
@@ -284,9 +289,10 @@ tasks.
 
 **`watchFile` result:** `"started"` (refused with `account` unless Finamp is signed in to that account now, and with
 `refused` for an address outside the user's server), answered on the iPhone (`WatchBridge`). The bridge asks Flutter
-for the server's addresses and the login header (`watchFileAccess`, the bridge's own call), fetches only that server's
-file or cover for the item the key names (`WatchFileAccess`; a redirect to another origin is refused), adds the header
-itself, and fetches over its own network (Finamp's "Wi-Fi only" applied there) and sends it with WatchConnectivity's `transferFile` (metadata
+for the server's addresses and request headers (`watchFileAccess`, the bridge's own call), fetches only that server's
+file or cover for the item the key names (`WatchFileAccess`; a redirect to another origin is refused), adds the headers
+itself (Authorization plus custom headers; an absent or empty Authorization refuses the file), fetches over its own
+network (Finamp's "Wi-Fi only" applied there) and sends it with WatchConnectivity's `transferFile` (metadata
 `watchFile`: the key), so the watch needs no network connection of its own. The iPhone can use its VPN or home network.
 While it moves, the iPhone sends `{watchFileProgress: key}` at most every 10 s; a file it can't fetch or send arrives
 as user info `{watchFile: key, failed: reason, retry}` (`retry`: tried again silently). After 60 s of counted silence,
@@ -339,7 +345,8 @@ keep Jellyfin's field names. Null fields are omitted:
 - Images: `ImageTags`, `ImageBlurHashes`, `AlbumPrimaryImageTag`, `ParentPrimaryImageItemId`,
   `ParentPrimaryImageTag`.
 - Ordering and genres: `IndexNumber`, `ParentIndexNumber`, `PlaylistItemId`, `GenreItems`.
-- `SortName` is present only when Finamp's sorting name is non-null and differs from `Name`.
+- `SortName` is present only when Finamp's sorting name is non-null and differs from `Name`. For tracks this is
+  the accent-free, lower-case name with punctuation replaced by spaces, from `BaseItemDto.nameForSorting`.
 - `UserData`, when present, contains only non-null `IsFavorite`, `Played` and `PlayCount`.
 
 `AlbumArtists`, `ArtistItems` and `GenreItems` contain `{Id, Name?}` entries; null entry fields are omitted. `Artists`

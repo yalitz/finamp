@@ -89,10 +89,11 @@ void main() {
     );
   });
 
-  test('watch download metadata keeps the saved fields and only the three playback flags', () {
+  test('watch download metadata keeps the saved fields, Finamp sort name and only the three playback flags', () {
     final expected = <String, dynamic>{
       'Id': 'track',
       'Name': 'Song',
+      'SortName': 'song',
       'Type': 'Audio',
       'Album': 'Album',
       'AlbumId': 'album',
@@ -144,6 +145,16 @@ void main() {
     expect(WatchDownloadsToWatchTesting.watchDownloadItem(album)['SortName'], 'wall');
     final plain = BaseItemDto(id: const BaseItemId('album'), name: 'Wall', type: 'MusicAlbum', sortName: 'Wall');
     expect(WatchDownloadsToWatchTesting.watchDownloadItem(plain).containsKey('SortName'), isFalse);
+  });
+
+  test('tracks send Finamp clean names for Watch Mode sorting', () {
+    final track = BaseItemDto(
+      id: const BaseItemId('track'),
+      type: 'Audio',
+      name: "(Whát's the Story)",
+      sortName: '0001 - ignored',
+    );
+    expect(WatchDownloadsToWatchTesting.watchDownloadItem(track)['SortName'], 'what s the story');
   });
 
   test('absent fields stay absent, including UserData and image metadata', () {

@@ -62,8 +62,8 @@ Map<String, Object> _watchDownloadItem(BaseItemDto item) {
         for (final key in ['IsFavorite', 'Played', 'PlayCount']) key: ?user[key],
       },
   };
-  // Finamp's name to sort it by (the server's sort name, or the name without "The"), so Watch Mode lists it where
-  // Finamp does; only when it differs from the name.
+  // Finamp's name to sort it by, including the clean name for tracks, so Watch Mode lists it where Finamp does.
+  // Sent only when it differs from the name.
   final sortKey = item.nameForSorting;
   if (sortKey != null && sortKey != item.name) row['SortName'] = sortKey;
   // An artist can have an ID without a name. WatchConnectivity dictionaries cannot carry null values.
