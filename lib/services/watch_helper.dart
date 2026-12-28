@@ -620,7 +620,7 @@ Map<String, Object>? _watchFileAccess(Object? account) {
   if (user == null || account is! String || account.isEmpty || account != _account()) return null;
   return {
     'bases': [user.publicAddress, if (user.preferLocalNetwork && user.localAddress.isNotEmpty) user.localAddress],
-    'authorization': GetIt.instance<FinampUserHelper>().authorizationHeader,
+    'authorization': GetIt.instance<FinampUserHelper>().authorizationHeaders[FinampUserHelper.httpAuthorizationHeader]!,
   };
 }
 
