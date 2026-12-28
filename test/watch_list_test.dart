@@ -51,7 +51,77 @@ void main() {
     expect(page['nextOffset'], 9);
     expect(answer('missing', 3), {'items': <Object>[], 'hasMore': true, 'nextOffset': 9});
     expect(answer('road', 4)['hasMore'], isFalse);
-    expect(answer(null, 3), {'items': rows, 'hasMore': false});
+    expect(answer(null, 3), {'items': rows, 'hasMore': true, 'nextOffset': 9});
+  });
+
+  group("a letter's tracks", () {
+    BaseItemDto track(String name) => BaseItemDto(id: BaseItemId(name), name: name, type: 'Audio');
+
+    // Follows the pages as the watch does, and counts the server pages read.
+    (List<String>, int) letterList(List<String> server, String letter, {int limit = 3}) {
+      final found = <String>[];
+      var offset = 0;
+      for (var pages = 1; ; pages++) {
+        final page = WatchHandler.watchLetterMatches(server.skip(offset).take(limit).map(track).toList(), letter, null);
+        final answer = WatchHandler.watchListPage(
+          [
+            for (final item in page.items) {'id': item.id.raw},
+          ],
+          offset: offset,
+          limit: limit,
+          serverPage: page.serverPage,
+        );
+        found.addAll([for (final row in answer['items'] as List<Map<String, Object>>) row['id'] as String]);
+        if (answer['hasMore'] == false) return (found, pages);
+        offset = answer['nextOffset'] as int;
+      }
+    }
+
+    void expectLetter(List<String> server, String letter, List<String> expected) {
+      final (found, pages) = letterList(server, letter);
+      expect(found, expected);
+      expect(pages, 3);
+    }
+
+    test("follow Finamp's sort name: no punctuation, no accents, other alphabets under *", () {
+      const letters = {
+        "(What's the Story)": 'W',
+        '«wr/d.:maker»': 'W',
+        'Élan': 'E',
+        '99 Problems': '#',
+        '....': '#',
+        'שיר': '*',
+      };
+      for (final MapEntry(key: name, value: letter) in letters.entries) {
+        for (final other in ['#', 'E', 'W', '*']) {
+          final page = WatchHandler.watchLetterMatches([track(name)], other, null);
+          expect(page.items.length, other == letter ? 1 : 0, reason: '$name under $other');
+        }
+      }
+    });
+
+    test('in Jellyfin 12 order come whole and stop right after the letter', () {
+      const search = [
+        'Wait',
+        "(What's the Story)",
+        'Wish',
+        '«wr/d.:maker»',
+        'Below',
+        'Slow',
+        'Flow',
+        'Glow',
+        'Now',
+        'Low',
+      ];
+      expectLetter(search, 'W', search.take(4).toList());
+      const byName = ['....', '1001', '#1f1e33', '99 Problems', 'Abyss', 'Bad', 'Cat', 'Dog', 'Eve', 'Fog'];
+      expectLetter(byName, '#', byName.take(4).toList());
+    });
+
+    test('in an older order are not cut short by a name under another letter', () {
+      const byName = ["(I Can't Get No)", '(What)', '....', '1001', '99 Problems', 'Abyss', 'Bad', 'Cat', 'Dog', 'Eve'];
+      expectLetter(byName, '#', ['....', '1001', '99 Problems']);
+    });
   });
 
   test('a cut reply resumes at the first unsent match within the server page', () {

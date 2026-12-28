@@ -165,7 +165,7 @@ Map<String, Object> _watchListPage(
   answer['items'] = items;
   final cut = items.length < rows.length;
   if (serverPage != null) {
-    // Search can leave holes anywhere in a letter page. Continue from the first unsent match if the
+    // A letter page can have holes anywhere. Continue from the first unsent match if the
     // budget cut the reply, otherwise skip the entire server page, even when none of its rows matched.
     answer['hasMore'] = cut || serverPage.count == limit;
     if (cut) answer['nextOffset'] = offset + serverPage.positions[items.length];
@@ -342,7 +342,7 @@ bool _watchUsesDownloadedTracks(FinampSettings settings) => settings.isOffline |
 // disc and track number), so a letter is asked as a search, which lists the names starting with it first, "#" as
 // the list by name, which starts with the names before "A", and "*" as the list by name from its end, which starts
 // with the names after "z" (the sorting name can't: it starts with the numbers too); of each page only the tracks
-// of the letter are kept, so the pages end where the letter does unless a search further narrows the matches.
+// of the letter are kept (`_watchLetterMatches`).
 // Offline, Finamp's own letter filter over the downloads.
 Future<List<BaseItemDto>> _tracksOfLetter(
   String letter,
@@ -369,17 +369,10 @@ Future<List<BaseItemDto>> _tracksOfLetter(
       [];
 }
 
-// A track's letter by its name, as the watch's wheel files it (`LetterFilter.letter(of:)`): "*" when the first
-// character sorts after "z", "A" to "Z", else "#"; so a name is under one letter only.
-String _trackLetter(String? name) {
-  if (name == null || name.isEmpty) return "#";
-  if (name.runes.first > 0x7A) return "*";
-  final first = String.fromCharCode(name.runes.first).toUpperCase();
-  return RegExp(r'^[A-Z]$').hasMatch(first) ? first : "#";
-}
-
-// A letter alone ends at the first short run of matching names. With a second search, the last match
-// can be many server pages away, so remember where the matches fell before trimming the reply.
+// The rows of a server page under a letter, and where they fell in it, as a page can have holes: a server before
+// Jellyfin 12 orders "(What's the Story)" among the symbols, while it is under W. A letter alone ends at the first page
+// without a match, so it never reads on through the library. With a second search the last match can be many pages
+// away, so only the server's last page ends it.
 ({List<BaseItemDto> items, ({int count, List<int> positions})? serverPage}) _watchLetterMatches(
   List<BaseItemDto> page,
   String letter,
@@ -388,12 +381,13 @@ String _trackLetter(String? name) {
   final items = <BaseItemDto>[];
   final positions = <int>[];
   for (final (index, track) in page.indexed) {
-    if (_trackLetter(track.name) != letter) continue;
+    if (!_underLetter(track, letter)) continue;
     if (search != null && !_matchesSearch(track, search)) continue;
     items.add(track);
-    if (search != null) positions.add(index);
+    positions.add(index);
   }
-  return (items: items, serverPage: search == null ? null : (count: page.length, positions: positions));
+  final ended = search == null && items.isEmpty;
+  return (items: items, serverPage: ended ? null : (count: page.length, positions: positions));
 }
 
 Future<List<BaseItemDto>> _tabPage(

@@ -119,8 +119,8 @@ another alphabet, listed last name first) narrows `artists`, `albums`, `playlist
 (filtered on the phone) to the names starting with it: Finamp's letter filter, by name; for `tracks` online the
 server's search for the letter, which lists those names first, in the server's order, and for `#` and `*` the list by
 name from its start or its end (the server's track SortName starts with its disc and track number, so its letter
-filter can't). Remote buckets online tracks by raw title; Watch Mode and Finamp bucket by `nameForSorting`, which
-cleans accents, case and punctuation for tracks. These buckets can differ.
+filter can't). A track's letter is that of Finamp's `nameForSorting`, without accents and punctuation:
+"(What's the Story)" is under W, in Remote and in Watch Mode.
 
 `search` narrows a library tab (or `downloads`) to matching names; `unplayed` applies Finamp's session-only Unplayed
 filter to a library tab. The optional `genreId` filters the Albums, Tracks or Artists tab in the current library with
@@ -132,11 +132,11 @@ the same tab options.
   short, the unsent rows still count. Otherwise the phone uses the length of the filtered downloads or collection,
   or Jellyfin's total for online favourites. Finamp's tab provider returns only rows. Without a total, a full query
   page means there may be more, so an exact multiple of the limit can still need an empty reply.
-- `nextOffset` is the next server position for online Tracks with both a letter (`A`–`Z` or `#`) and a search.
+- `nextOffset` is the next server position for online Tracks with a letter.
   Filtering after the server pages its results can leave few matches or none. A full server page still sets
   `hasMore`. The watch follows `nextOffset` even across empty matches.
-  If the byte budget cuts the reply, the offset points to the first unsent match. With a letter alone the
-  matching names come first, so a short run of names still ends the list.
+  If the byte budget cuts the reply, the offset points to the first unsent match. With a letter alone
+  the first server page without a match ends the list.
 
 The watch sends its own choices in `library`, so `list` needs no settings request first. Collection, artist and
 favourite lists use the same `items` and `hasMore` at every offset.
