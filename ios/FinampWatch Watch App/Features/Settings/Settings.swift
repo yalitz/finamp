@@ -98,7 +98,7 @@ struct SettingsView: View {
             ))
             .card(.listRow(), keepsTouches: true)
         } footer: {
-            Text("On, the watch plays its own downloads, without your iPhone. Off, it's a remote for Finamp on your iPhone.")
+            Text("On, the watch plays its own downloads, without your iPhone; some features aren't available. Off, it's a remote for Finamp on your iPhone.")
                 .foregroundStyle(Color.fgSecondary)
         }
     }

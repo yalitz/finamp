@@ -373,12 +373,12 @@
     "OK": {},
     "Offline Mode": {},
     "On Watch": {},
-    "On, the watch plays its own downloads, without your iPhone. Off, it's a remote for Finamp on your iPhone.": {
+    "On, the watch plays its own downloads, without your iPhone; some features aren't available. Off, it's a remote for Finamp on your iPhone.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On, the watch plays its own downloads, without your iPhone. Off, it's a remote for Finamp on your iPhone."
+            "value": "On, the watch plays its own downloads, without your iPhone; some features aren't available. Off, it's a remote for Finamp on your iPhone."
           }
         }
       }
