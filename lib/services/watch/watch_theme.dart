@@ -102,7 +102,7 @@ ColorScheme? _storedScheme(String? blurHash, [_ArtworkTheme? theme]) {
 // The stand-in colours: Finamp's palette scoring on the cover's 32-pixel BlurHash (as Finamp's own preview theme,
 // `lib/services/theme_provider.dart`, `themeImage`), in a worker so it never waits on the image pipeline. Shown only
 // until Finamp's own
-// full-quality theme of the cover arrives (`WatchHandler.watchArtworkEntry`).
+// full-quality theme of the cover arrives (`_followCover`).
 const _blurHashSide = 32;
 
 // The phone makes the watch's colours at Finamp's normal contrast, ignoring Finamp's "Use High Contrast Colors"

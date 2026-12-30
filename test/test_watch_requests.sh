@@ -181,6 +181,15 @@ precondition(starting == 2 && pauses.count == 1)
 // A download's file is asked in the background, by the clock (its own retries, none of the scheduler's).
 precondition(ConnectionPolicy.priority("watchFile") == .background)
 if case .clock = ConnectionPolicy.patience("watchFile", priority: .background) {} else { fatalError("watchFile patience") }
+// A page on screen isn't parked: out of reach ends it, so it can say so and offer Watch Mode.
+var pageAsks = 0
+do {
+    _ = try await scheduler.run("list", ["type": "unreachable"], context: context, priority: .page) {
+        pageAsks += 1
+        throw PhoneError.notReachable
+    }
+    preconditionFailure("a page read waited for the phone")
+} catch PhoneError.notReachable { precondition(pageAsks == 1) }
 print("PhoneConnection scheduler passed")
 SWIFT
 } | swift -default-isolation MainActor -

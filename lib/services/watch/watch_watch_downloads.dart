@@ -95,7 +95,7 @@ String _watchExtension(BaseItemDto track, DownloadProfile? profile) {
 
 // Watch Mode asks the phone nothing afterwards, so a download always carries its cover's colours with every menu
 // colour; never the BlurHash's stand-in or grey. A cover the watch downloads is a picture the phone can read too, so
-// they're made as a menu's are: Finamp's own full-quality theme (the playing track's colours, `_watchArtworkEntry`),
+// they're made as a menu's are: Finamp's own full-quality theme (the playing track's colours),
 // else, when Finamp gives none (its default) or stalls (`_followStallRetry`; in the background iOS gives it no GPU),
 // the same theme made on the CPU (`_followCover`). No time limit, as a track or cover file has none. Only a picture
 // that can't be read at all gets what Finamp shows then: its default theme.

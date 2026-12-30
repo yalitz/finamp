@@ -195,8 +195,11 @@ extension PhoneConnection {
                 } else {
                     transient = false
                 }
-                // Cover asks are never parked or replayed here: ArtworkStore re-asks while shown (`keep`).
-                if job.retry && transient && job.method != "artworks" && (unsent || job.attempt <= delays.count) {
+                // Cover asks are never parked or replayed here: ArtworkStore re-asks while shown (`keep`). Nor a page on
+                // screen with the phone out of reach: it shows why, offers Watch Mode, and asks again when the phone is
+                // back (`PhoneUpdates`).
+                if job.retry && transient && job.method != "artworks"
+                    && (unsent ? job.priority != .page : job.attempt <= delays.count) {
                     let delay = unsent ? Duration.zero : delays[job.attempt - 1]
                     if !unsent { job.attempt += 1 }
                     // Backoff holds no slot. A fresh tap or another page can run straight away.

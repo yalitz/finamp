@@ -140,6 +140,7 @@ final class Pager {
     // Asked again with the list shown (`refreshOnPhoneUpdate`): the first page quietly, keeping the later pages if it
     // hasn't shifted; a failure keeps what is there.
     func refresh() async {
+        if case .failed = state { return beginLoading() }
         guard case .loaded = state, let first = try? await fetch(0, Self.pageSize), !Task.isCancelled else { return }
         takeQuietly(first)
     }

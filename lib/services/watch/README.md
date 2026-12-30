@@ -88,7 +88,7 @@ The watch applies them in `PhoneConnection.apply`.
 In Watch Mode, `WatchMode/WatchModeHelper.swift` answers a subset locally from `WatchMode/DownloadStore.swift`.
 It handles library pages, search, home, items, genres, covers, playback, queue reads, the queue page's moves and
 removals (`moveInQueue`, `removeFromQueue`) and output.
-Local settings support `setListOptions` and `setSetting` for `albumArtists`.
+Local settings support `setListOptions`.
 Only `shuffleTracks` and `playRandomFavoriteItem` quick actions are supported. Controls support next, previous,
 play, pause, skip, loop and playback order. Other methods and actions are refused as unavailable in Watch Mode.
 `WatchMode/WatchPlayer.swift` plays the downloads.

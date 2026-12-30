@@ -495,6 +495,7 @@ private struct QueueModeButtons: View {
             }
             // Finamp's radio runs on the iPhone.
             .disabled(WatchMode.shared.isOn)
+            .opacity(WatchMode.shared.isOn ? 0.3 : 1)
         }
         .iconButtonsHalo()
     }

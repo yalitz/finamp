@@ -265,6 +265,7 @@ struct PlaybackPage: View {
             .trackHeart { store.toggleFavorite() }
             // Finamp keeps the hearts: Watch Mode shows them only.
             .disabled(WatchMode.shared.isOn)
+            .opacity(WatchMode.shared.isOn ? 0.5 : 1)
             .accessibilityLabel(FavoriteHeart.label(nowPlaying.favorite))
     }
 

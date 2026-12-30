@@ -90,8 +90,8 @@ during refresh. Missing data uses placeholders. Album and queue links open from 
 header independently. A failed first load offers Retry after automatic retries end. Connection recovery has its own
 sign. A quiet answer cannot clear a visible failure.
 
-Remote reads retry after 2, 5, 15 and 60 seconds without reserving a slot. An expired reachability wait costs no send
-and the read waits for the link. Cover asks are never replayed by the scheduler: ArtworkStore re-asks for covers while
+Remote reads retry after 2, 5, 15 and 60 seconds without reserving a slot. An expired reachability wait costs no send:
+a page's read then ends (it shows why and offers Watch Mode), any other waits for the link. Cover asks are never replayed by the scheduler: ArtworkStore re-asks for covers while
 they are on screen (`keep`). Health probes and the short volume readback have their own clock deadlines. Commands never
 join or replay. Their deadline includes queue time. Play and volume coalesce newer input while one command is
 outstanding. An uncertain volume can be read back and a failed press restores the phone state. A play press the phone

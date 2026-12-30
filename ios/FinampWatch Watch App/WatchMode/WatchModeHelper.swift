@@ -126,7 +126,7 @@ final class WatchModeHelper {
             case "playRandomFavoriteItem":
                 // One favourite, whatever its kind, as Finamp picks it.
                 // Finamp: `lib/services/audio_service_helper.dart`, `AudioServiceHelper.playRandomItem`
-                let favorites = downloads.collections().filter { $0.type != "Audio" } + downloads.allTracks()
+                let favorites = downloads.collections().filter { $0.type != "Audio" && !downloads.tracks(of: $0.id).isEmpty } + downloads.allTracks()
                 guard let pick = favorites.filter(\.isFavorite).randomElement() else {
                     throw PhoneError.phone(String(localized: "Nothing to play"))
                 }

@@ -99,15 +99,16 @@ final class LibraryTab {
         if items == nil { error = nil }
         let started = generation
         do {
-            // Every row shown of the downloads: one further down can have finished or gone, with the first page the same.
-            let page = try await listPage(offset: 0, limit: kind == .downloads ? items?.count ?? 0 : 0, quiet: items != nil)
+            // Every row shown of this watch's downloads: one further down can have finished or gone, with the first page
+            // the same.
+            let page = try await listPage(offset: 0, limit: showsWatchDownloads ? items?.count ?? 0 : 0, quiet: items != nil)
             guard !Task.isCancelled, generation == started, query == asked else { return }
             // The rows and their options draw together. Asking for options first cost 0.5–0.6 s.
             // Not from this watch's own downloads list in Remote: those are Watch Mode's options, not Remote's.
             if !showsWatchDownloads || WatchMode.shared.isOn, let options = page.options { filterStore.apply(options, for: kind) }
             if kind == .downloads { downloadCounts = page.counts }
             let first = page.items
-            if page.hasMore, let current = items, current.count >= first.count,
+            if page.hasMore, let current = items, current.count > first.count,
                current.prefix(first.count).map(\.id) == first.map(\.id) {
                 items = first + current.dropFirst(first.count)
             } else {
