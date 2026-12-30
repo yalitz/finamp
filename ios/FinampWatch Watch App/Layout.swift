@@ -161,6 +161,10 @@ enum Cards {
     // The playing track's row: the accent at this opacity.
     // Finamp: `lib/components/AlbumScreen/track_list_tile.dart`, `TrackListItem.build`
     static let playingFillOpacity: Double = 0.35
+    // The card an artist's Appears On went to: this much white over it, for this many seconds, fading in and out.
+    static let markedOpacity: Double = 0.3
+    static let markedTime: Double = 2
+    static let markedFade: Double = 0.5
 }
 
 // MARK: - Cover colours (the playing track's card, the queue's bar and buttons)

@@ -7,7 +7,8 @@ struct CollectionView: View {
     @State private var pager: Pager
     // The page has gone to the first track of the artist whose Appears On opened it: once a visit.
     @State private var placed = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // That track's card, lit for a moment.
+    @State private var marked: String?
 
     init(collection: LibraryItem, type: String, performerID: String = "", onPlay: @escaping () -> Void) {
         self.collection = collection
@@ -56,6 +57,7 @@ struct CollectionView: View {
                                 },
                                 onPlayed: onPlay
                             )
+                            .environment(\.cardMarked, marked == track.listKey)
                             .onAppear {
                                 if pager.nearsEnd(track.listKey, in: tracks) { pager.requestMore() }
                             }
@@ -70,6 +72,11 @@ struct CollectionView: View {
                 .cardList()
                 // Again as later pages arrive, until the one with the artist's track.
                 .task(id: tracks.count) { goToPerformer(in: tracks, proxy) }
+                .task(id: marked) {
+                    // SwiftUI may cancel and restart this as the list settles: only a wait that ran out puts it off.
+                    guard marked != nil, (try? await Task.sleep(for: .seconds(Cards.markedTime))) != nil else { return }
+                    marked = nil
+                }
                 }
             }
         }
@@ -91,7 +98,8 @@ struct CollectionView: View {
         guard !placed, let index = pager.performerIndex, index > 0 else { return }
         guard tracks.indices.contains(index) else { return pager.requestMore() }
         placed = true
-        withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(tracks[index].listKey, anchor: .center) }
+        marked = tracks[index].listKey
+        proxy.scrollTo(tracks[index].listKey, anchor: .center)
     }
 
     // A count the phone hasn't sent yet shows as a placeholder, not "0 Tracks" or the first page's length.

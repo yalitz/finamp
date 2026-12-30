@@ -53,6 +53,7 @@ private struct CardSurface: ViewModifier {
     @Environment(\.cardLongPress) private var longPress
     @Environment(\.cardTrailingControl) private var trailing
     @Environment(\.cardSwipeAction) private var swipeAction
+    @Environment(\.cardMarked) private var marked
     // A List row's own size (its background's) and its content's: the card reaches past the content by the difference.
     @State private var rowSize: CGSize = .zero
     @State private var contentSize: CGSize = .zero
@@ -169,6 +170,9 @@ private struct CardSurface: ViewModifier {
                 RoundedRectangle(cornerRadius: Cards.trackCornerRadius)
                     .fill((playing ? playingColor : nil)?.opacity(Cards.playingFillOpacity) ?? fill)
                     .animation(.easeOut(duration: CoverColorChange.fade), value: playingColor)
+                    .overlay(RoundedRectangle(cornerRadius: Cards.trackCornerRadius)
+                        .fill(.white.opacity(marked ? Cards.markedOpacity : 0))
+                        .animation(.easeInOut(duration: Cards.markedFade), value: marked))
                     .padding(.horizontal, backgroundInset)
                     .background(Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                         rowSize = size
@@ -243,4 +247,6 @@ extension EnvironmentValues {
     @Entry var cardTrailingControl: AnyView? = nil
     // What a swipe from a list-row card's trailing edge offers; nil, none.
     @Entry var cardSwipeAction: CardSwipeAction? = nil
+    // A list-row card lit white, to point it out.
+    @Entry var cardMarked = false
 }
