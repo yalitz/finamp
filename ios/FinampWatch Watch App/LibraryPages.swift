@@ -56,6 +56,7 @@ final class Pager {
     private(set) var state: ListState = .loading
     // First-page details stay in place as scrolling adds rows.
     private(set) var total: Int?
+    private(set) var performerIndex: Int?
     private(set) var hasMore = false
     // Scrolling past the triggering row must not cancel the next page. The list owns the task.
     private(set) var isLoadingMore = false
@@ -108,6 +109,7 @@ final class Pager {
         // A new list: the failure of the one before's next page goes with it.
         moreFailed = nil
         total = first.total
+        performerIndex = first.performerIndex
         hasMore = first.hasMore
         phoneOffset = first.items.count
         state = .loaded(first.items)

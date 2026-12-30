@@ -17,6 +17,24 @@ void main() {
     ]);
   });
 
+  test("an album from Appears On starts at the artist's first track, found by ID", () {
+    BaseItemDto track(String id, List<String>? artists) => BaseItemDto(
+      id: BaseItemId(id),
+      type: 'Audio',
+      artistItems: artists?.map((artist) => NameIdPair(id: BaseItemId(artist), name: 'Same Name')).toList(),
+    );
+    final tracks = [
+      track('1', ['host']),
+      track('2', null),
+      track('3', ['host', 'guest']),
+      track('4', ['guest']),
+    ];
+    expect(WatchHandler.watchPerformerIndex(tracks, 'guest'), 2);
+    expect(WatchHandler.watchPerformerIndex(tracks, 'host'), 0);
+    expect(WatchHandler.watchPerformerIndex(tracks, 'other'), isNull);
+    expect(WatchHandler.watchPerformerIndex(tracks, null), isNull);
+  });
+
   test('album and track subtitles keep the item artist order', () {
     final album = BaseItemDto(
       id: const BaseItemId('album'),

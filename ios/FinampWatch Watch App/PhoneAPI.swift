@@ -9,7 +9,7 @@ extension PhoneConnection {
     func list(
         _ type: String, parentId: String? = nil, offset: Int = 0, limit: Int = 50, quiet: Bool = false,
         letter: String? = nil, search: String? = nil, unplayed: Bool = false,
-        genreID: String? = nil, onWatch: Bool = false
+        genreID: String? = nil, performerID: String = "", onWatch: Bool = false
     ) async throws -> ListPage {
         var args: [String: Any] = ["type": type, "offset": offset, "limit": limit]
         if let parentId { args["parentId"] = parentId }
@@ -17,6 +17,7 @@ extension PhoneConnection {
         if let search, !search.isEmpty { args["search"] = search }
         if unplayed { args["unplayed"] = true }
         if let genreID { args["genreId"] = genreID }
+        if !performerID.isEmpty { args["performerId"] = performerID }
         // `onWatch`: the Downloads tab's This Watch, answered by the watch's own downloads (`WatchModeHelper`).
         let reply = try await request("list", args, quiet: quiet || offset > 0, onWatch: onWatch,
                                       priority: offset > 0 ? .background : .page)
@@ -35,7 +36,8 @@ extension PhoneConnection {
             items: Self.items(from: rows), hasMore: hasMore, nextOffset: reply["nextOffset"] as? Int,
             options: (reply["options"] as? [String: Any]).map { Self.decodeListOptions($0) },
             total: reply["total"] as? Int,
-            counts: DownloadCounts(reply["stats"])
+            counts: DownloadCounts(reply["stats"]),
+            performerIndex: reply["performerIndex"] as? Int
         )
     }
 

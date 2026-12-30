@@ -283,6 +283,10 @@ final class WatchModeHelper {
         // A favourites page or a parent's list (an album, a playlist) knows its whole length.
         if type.hasPrefix("favorite") || args["parentId"] is String {
             answer["total"] = items.count
+            // As the phone answers it (`_performerIndex`).
+            if let performer = args["performerId"] as? String {
+                answer["performerIndex"] = items.firstIndex { $0.artistItems?.contains { $0.id == performer } ?? false }
+            }
         } else if LibraryKind(rawValue: type) != nil {
             answer["options"] = try listOptions(args, writing: false)
             if type == "downloads" {

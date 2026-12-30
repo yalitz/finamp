@@ -128,6 +128,10 @@ class WatchHandler {
   static Map<String, Object> watchFavoritesHeader(int? total, ContentType tab) => _favoritesHeader(total, tab);
 
   @visibleForTesting
+  static int? watchPerformerIndex(List<BaseItemDto> tracks, Object? performerId) =>
+      _performerIndex(tracks, performerId);
+
+  @visibleForTesting
   static String watchSubtitle(BaseItemDto item) => _subtitle(item);
 
   @visibleForTesting

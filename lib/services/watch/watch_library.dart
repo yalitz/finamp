@@ -112,7 +112,7 @@ Future<Map<String, Object>> _list(Map<String, dynamic> arguments) async {
       if (offset == 0 && (type == 'albums' || type == 'playlists')) {
         final tracks = await _children(parent);
         children = tracks;
-        header = {'total': tracks.length};
+        header = {'total': tracks.length, 'performerIndex': ?_performerIndex(tracks, arguments['performerId'])};
       } else {
         children = await _parentList(type, parent);
       }
@@ -496,6 +496,15 @@ Future<List<BaseItemDto>> _performingAlbums(BaseItemDto artist) =>
 List<BaseItemDto> _appearsOnAlbums(List<BaseItemDto> albums, List<BaseItemDto> performing) {
   final own = {for (final album in albums) album.id};
   return performing.where((album) => !own.contains(album.id)).toList();
+}
+
+// Where an artist's first track is in an album opened from their Appears On, for the watch to scroll to. By ID, as
+// Finamp's offline list finds a performer's tracks.
+// Finamp: `lib/services/artist_content_provider.dart`, `getPerformingArtistTracks`
+int? _performerIndex(List<BaseItemDto> tracks, Object? performerId) {
+  if (performerId is! String) return null;
+  final index = tracks.indexWhere((track) => track.artistItems?.any((artist) => artist.id.raw == performerId) ?? false);
+  return index < 0 ? null : index;
 }
 
 Future<List<BaseItemDto>> _children(BaseItemDto parent) async {

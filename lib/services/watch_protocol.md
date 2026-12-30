@@ -148,15 +148,18 @@ separate so the screen can open without waiting for rows the user may never scro
 
 | Request | Args | Result |
 |---|---|---|
-| `list` | See below | `{items, hasMore, total}` |
+| `list` | See below | `{items, hasMore, total, performerIndex?}` |
 
-**`list` args:** `type` (`albums` or `playlists`), `parentId`, `offset: 0`, `limit`.
+**`list` args:** `type` (`albums` or `playlists`), `parentId`, `offset: 0`, `limit`, `performerId?` (the artist whose
+Appears On the album was opened from).
 
 **`list` result:** `{items, hasMore, total}`; a playlist's rows carry `playlistEntryId` (Jellyfin's `PlaylistItemId`),
 as the same track can be in it more than once.
 
 `items` and `hasMore` describe the first track rows as above. `total` counts the entire track list before paging. A
 page's own download button shows this watch's downloads (`DownloadStore` on the watch), not this answer.
+`performerIndex` is the place in the entire track list of the first track `performerId` is an artist of, absent when
+there is none; the watch scrolls to it once.
 
 #### Favorite Tracks, Favorite Albums and Favorite Artists
 

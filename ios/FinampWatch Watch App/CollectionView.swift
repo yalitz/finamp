@@ -5,14 +5,17 @@ struct CollectionView: View {
     let type: String
     let onPlay: () -> Void
     @State private var pager: Pager
+    // The page has gone to the first track of the artist whose Appears On opened it: once a visit.
+    @State private var placed = false
     @Environment(\.openLibraryDestination) private var open
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(collection: LibraryItem, type: String, onPlay: @escaping () -> Void) {
+    init(collection: LibraryItem, type: String, performerID: String = "", onPlay: @escaping () -> Void) {
         self.collection = collection
         self.type = type
         self.onPlay = onPlay
         _pager = State(initialValue: Pager { offset, limit in
-            try await PhoneConnection.shared.list(type, parentId: collection.id, offset: offset, limit: limit)
+            try await PhoneConnection.shared.list(type, parentId: collection.id, offset: offset, limit: limit, performerID: offset == 0 ? performerID : "")
         })
     }
 
@@ -30,6 +33,7 @@ struct CollectionView: View {
             case .failed(let message):
                 RetryView(message: message) { pager.beginLoading() }
             case .loaded(let tracks):
+                ScrollViewReader { proxy in
                 List {
                     header(tracks)
                         .clearListRow()
@@ -65,6 +69,9 @@ struct CollectionView: View {
                     }
                 }
                 .cardList()
+                // Again as later pages arrive, until the one with the artist's track.
+                .task(id: tracks.count) { goToPerformer(in: tracks, proxy) }
+                }
             }
         }
         // Favorite Tracks has its name at the top right, as the queue page's "Queue", and so does every album and
@@ -78,6 +85,16 @@ struct CollectionView: View {
         .refreshOnPhoneUpdate { await pager.refresh() }
     }
 
+
+    // An album from an artist's Appears On goes to their first track, which can be deep in a compilation; its pages load
+    // until that track is there. The first track of the album is in view already. The watch's own: Finamp opens it at
+    // the top.
+    private func goToPerformer(in tracks: [LibraryItem], _ proxy: ScrollViewProxy) {
+        guard !placed, let index = pager.performerIndex, index > 0 else { return }
+        guard tracks.indices.contains(index) else { return pager.requestMore() }
+        placed = true
+        withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(tracks[index].listKey, anchor: .center) }
+    }
 
     // A count the phone hasn't sent yet shows as a placeholder, not "0 Tracks" or the first page's length.
     private var countUnknown: Bool {

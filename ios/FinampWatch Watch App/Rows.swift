@@ -95,6 +95,8 @@ struct CollectionLink: View {
     let kind: LibraryKind
     // A tap that asks first instead of opening the page (This Watch's downloads in Remote Mode, `ThisWatchTap`).
     var onTapInstead: (() -> Void)? = nil
+    // The artist whose Appears On lists the album (`LibraryDestination.tracks`).
+    var performerID = ""
     @Environment(\.openLibraryDestination) private var open
     @Environment(\.showsDownloadInfo) private var showsDownloadInfo
 
@@ -123,7 +125,13 @@ struct CollectionLink: View {
         // A tap opens the page in the list's own stack; a long press does too (only tracks open a menu), and
         // downloading is done via the page's Download button.
         .card(.cover) {
-            if let onTapInstead { onTapInstead() } else { open(.collection(item, kind: kind)) }
+            if let onTapInstead {
+                onTapInstead()
+            } else if !performerID.isEmpty {
+                open(.tracks(item, type: kind.type, performerID: performerID))
+            } else {
+                open(.collection(item, kind: kind))
+            }
         }
     }
 }

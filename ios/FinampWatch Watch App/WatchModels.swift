@@ -135,6 +135,8 @@ struct ListPage {
     let total: Int?
     // The Downloads tab's counts, with its first page.
     var counts: DownloadCounts?
+    // The first track of the artist an album was opened from (`CollectionView.performerID`), with its first page.
+    var performerIndex: Int?
 }
 
 // The Downloads tab's card: how many downloads, and the tracks and images they hold (Finamp's Downloads screen).

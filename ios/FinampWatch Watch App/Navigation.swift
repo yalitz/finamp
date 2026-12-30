@@ -3,7 +3,8 @@ import SwiftUI
 enum LibraryDestination: Hashable {
     // A library tab, pushed from the Library hub (`LibraryHub`).
     case tab(LibraryKind)
-    case tracks(LibraryItem, type: String)
+    // `performerID`: the artist whose Appears On opened the album, which then starts at their first track.
+    case tracks(LibraryItem, type: String, performerID: String = "")
     case artistAlbums(LibraryItem)
     case genre(LibraryItem)
     case genreItems(LibraryItem, kind: LibraryKind)
@@ -33,7 +34,7 @@ extension LibraryDestination {
     var screenKey: String {
         switch self {
         case .tab(let kind): return "tab:\(kind.type)"
-        case .tracks(let item, let type): return "\(type):\(item.id)"
+        case .tracks(let item, let type, _): return "\(type):\(item.id)"
         case .artistAlbums(let artist): return "artist:\(artist.id)"
         case .genre(let item): return "genre:\(item.id)"
         case .genreItems(let item, let kind): return "genre:\(kind.type):\(item.id)"
@@ -137,9 +138,9 @@ private struct LibraryDestinationPage: View {
             switch destination {
             case .tab(let kind):
                 LibraryPage(tab: LibraryTabs.shared.tab(kind), onPlay: onPlay)
-            case .tracks(let collection, let type):
+            case .tracks(let collection, let type, let performerID):
                 DestinationHeader(item: collection) { item in
-                    CollectionView(collection: item, type: type, onPlay: onPlay)
+                    CollectionView(collection: item, type: type, performerID: performerID, onPlay: onPlay)
                 }
             case .artistAlbums(let artist):
                 DestinationHeader(item: artist) { item in

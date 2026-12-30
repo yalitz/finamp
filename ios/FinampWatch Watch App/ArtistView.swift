@@ -41,7 +41,7 @@ struct ArtistView: View {
                         // In the order of Finamp's artist screen setting; a section with nothing in it isn't shown.
                         ForEach(info?.sections ?? ["albums", "appearsOn"], id: \.self) { section in
                             if section == "appearsOn" {
-                                appearsOn.coverSection(.albums, title: String(localized: "Appears On"))
+                                appearsOn.coverSection(.albums, title: String(localized: "Appears On"), performerID: artist.id)
                             } else {
                                 pager.coverSection(.albums)
                             }
@@ -107,11 +107,11 @@ struct ArtistView: View {
 
 // The two artist sections page independently and omit headings for empty sections.
 private extension Pager {
-    @ViewBuilder func coverSection(_ kind: LibraryKind, title: String? = nil) -> some View {
+    @ViewBuilder func coverSection(_ kind: LibraryKind, title: String? = nil, performerID: String = "") -> some View {
         if case .loaded(let items) = state, !items.isEmpty {
             HeadedSection(title: title ?? kind.title) {
                 ForEach(items) { item in
-                    CollectionLink(item: item, kind: kind)
+                    CollectionLink(item: item, kind: kind, performerID: performerID)
                         .onAppear {
                             if self.nearsEnd(item.id, in: items) { self.requestMore() }
                         }
