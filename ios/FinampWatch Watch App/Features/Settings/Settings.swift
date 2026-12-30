@@ -6,7 +6,6 @@ struct SettingsView: View {
     @AppStorage(TrackInfo.showKey) private var showTrackInfo = TrackInfo.showDefault
     @AppStorage(TrackInfo.shortKey) private var shortTrackInfo = TrackInfo.shortDefault
     @Bindable private var watch = WatchSettings.shared
-    private var watchMode = WatchMode.shared
 
     var body: some View {
         NavigationStack {
@@ -92,14 +91,9 @@ struct SettingsView: View {
 
     private var modeSection: some View {
         Section {
-            Toggle("Watch Mode", isOn: Binding(
-                get: { watchMode.isOn },
-                set: { on in if on { watchMode.turnOn() } else { watchMode.turnOff() } }
-            ))
-            .card(.listRow(), keepsTouches: true)
+            ModeRows()
         } footer: {
-            Text("On, the watch plays its own downloads, without your iPhone; some features aren't available. Off, it's a remote for Finamp on your iPhone.")
-                .foregroundStyle(Color.fgSecondary)
+            ModeDetails()
         }
     }
 

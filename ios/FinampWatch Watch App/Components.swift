@@ -479,3 +479,90 @@ struct FinampIcon: View {
 
     static func isAsset(_ name: String) -> Bool { name.hasPrefix("tabler-") || name.hasPrefix("material-") }
 }
+
+// MARK: - A choice
+
+// A choice in a list: an icon and its name, a line under it saying what it does where the name isn't enough, and
+// watchOS's check on the chosen one.
+struct ChoiceRow: View {
+    let icon: String
+    let label: Text
+    var detail: Text?
+    var lines = 1
+    let chosen: Bool
+    var dimmed = false
+    let choose: () -> Void
+    @ScaledMetric(relativeTo: .body) private var iconSize = ChoiceRows.iconSize
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: ChoiceRows.iconToText) {
+                Image(icon)
+                    .icon(iconSize)
+                VStack(alignment: .leading, spacing: TrackRows.titleToSubtitle) {
+                    // The check on the name's line: the line under it keeps its width, so choosing never changes a
+                    // row's height.
+                    HStack(spacing: 0) {
+                        label
+                            .lineLimit(lines)
+                        Spacer(minLength: ChoiceRows.textToCheck)
+                        if chosen {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(Color.finampBlue)
+                        }
+                    }
+                    detail?
+                        .font(.footnote)
+                        .foregroundStyle(Color.fgSecondary)
+                }
+                .padding(.vertical, detail == nil ? 0 : ChoiceRows.detailPadding)
+            }
+            .foregroundStyle(dimmed ? Color.fgSecondary : Color.fgPrimary)
+        }
+        .card(.listRow(), keepsTouches: true)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+// The rows of the watch's sheets of choices and switches.
+enum ChoiceRows {
+    static let iconSize: CGFloat = 18
+    // A row: its icon, its text, then the check of the chosen one.
+    static let iconToText: CGFloat = 8
+    static let textToCheck: CGFloat = 4
+    // Above and below a name with its line, which are taller than watchOS's row.
+    static let detailPadding: CGFloat = 6
+    // Under the rows: a heading that opens, and between its paragraphs.
+    static let detailsSpacing: CGFloat = 6
+}
+
+// The chevron beside a heading that opens and closes, pointing up while it's open.
+struct ExpandChevron: View {
+    let open: Bool
+    @Environment(\.fontResolutionContext) private var fontContext
+    // Against the heading's text, a footnote.
+    private static let textScale: CGFloat = 1.3
+    private var size: CGFloat { TextSize.current(.footnote, in: fontContext) * Self.textScale }
+
+    var body: some View {
+        TablerChevronDown()
+            .stroke(style: StrokeStyle(lineWidth: size / 12, lineCap: .round, lineJoin: .round))
+            .frame(width: size, height: size)
+            .rotationEffect(.degrees(open ? 180 : 0))
+    }
+}
+
+// Tabler's chevron-down, the one Finamp's "Previous Tracks" has: 6,9 to 12,15 to 18,9 on its 24-point grid, drawn
+// with a round line a twelfth of its size.
+// Finamp: `lib/components/PlayerScreen/queue_list.dart`, `PreviousTracksSectionHeader.build`
+private struct TablerChevronDown: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = min(rect.width, rect.height) / 24
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit) }
+        var path = Path()
+        path.move(to: point(6, 9))
+        path.addLine(to: point(12, 15))
+        path.addLine(to: point(18, 9))
+        return path
+    }
+}

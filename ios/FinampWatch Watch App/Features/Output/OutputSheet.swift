@@ -72,11 +72,11 @@ struct OutputSheet: View {
         }
         .sheet(isPresented: $showSource) {
             NavigationStack {
-                ModeSheet(onSwitch: switchSource)
+                ModeSheet()
             }
             .environment(\.reportsListRowEdge, false)
+            // watchOS's own sheet background, which blurs the Output sheet behind it: a choice over it, not a page.
             .watchSheetChrome()
-            .presentationBackground(Color.appBackground)
         }
         // The other source has its own output and volume.
         .onChange(of: AccountStore.shared.source) {
@@ -109,14 +109,6 @@ struct OutputSheet: View {
             // The sheet closed or its task started over: nothing to show.
         } catch {
             self.error = error.localizedDescription
-        }
-    }
-
-    private func switchSource() {
-        if watchMode.isOn {
-            watchMode.turnOff()
-        } else {
-            watchMode.turnOn()
         }
     }
 
@@ -226,8 +218,6 @@ private struct NowPlayingIcon: View {
 private struct SheetBottomButton<Content: View>: View {
     // Finamp's floating button (its primary container and the colour on it), as Finamp's own.
     var fill = Color.finampButton
-    // A Home tile's outline round it, when it has a tile's fill.
-    var outlined = false
     // Off for a button inside a page that has the scene's padding already (Choose Output's page).
     var padded = true
     let action: () -> Void
@@ -237,20 +227,13 @@ private struct SheetBottomButton<Content: View>: View {
         Button(action: action) {
             label
                 .font(.footnote.weight(.semibold))
-                // On the accent's fill, Finamp's colour on it; on a tile's light fill, the text colour.
-                .foregroundStyle(outlined ? Color.fgPrimary : Color.onFinampButton)
+                .foregroundStyle(Color.onFinampButton)
                 .lineLimit(1)
                 .minimumScaleFactor(OutputLayout.minimumTextScale)
                 .padding(.horizontal, OutputLayout.buttonLabelInset)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, OutputLayout.buttonPadding)
                 .background(fill, in: RoundedRectangle(cornerRadius: HomeTiles.cornerRadius, style: .continuous))
-                .overlay {
-                    if outlined {
-                        RoundedRectangle(cornerRadius: HomeTiles.cornerRadius, style: .continuous)
-                            .strokeBorder(Color.finampBlue.opacity(OutputLayout.outline), lineWidth: OutputLayout.outlineWidth)
-                    }
-                }
                 .touchMargin()
         }
         .buttonStyle(.plain)
@@ -266,60 +249,18 @@ private struct ScenePaddingIf: ViewModifier {
     }
 }
 
-// The mode page: the switch, then what the mode is; the description shows whole at every Text Size, scrolling.
+// The mode page: a tap on a mode switches to it and closes the page.
 private struct ModeSheet: View {
-    let onSwitch: () -> Void
     @Environment(\.dismiss) private var dismiss
-    private var watchMode: Bool { WatchMode.shared.isOn }
-
-    private var explanation: LocalizedStringKey {
-        watchMode
-            ? "The watch plays its own downloads, no iPhone needed. To add music, switch to Remote, then tap Download on a page or hold a track in a list."
-            : "The watch controls Finamp on your iPhone, which plays the music."
-    }
 
     var body: some View {
-        // The switch first, with the Tabler device it switches to; the explanation, larger, under it. Scrolls when the
-        // explanation is long.
-        ScrollView {
-            VStack(spacing: OutputLayout.modeButtonToText) {
-                // Styled as a Home tile with an outline (a solid blue fill like Choose Output was too bright).
-                SheetBottomButton(fill: Color.finampBlue.opacity(HomeTiles.fillOpacity), outlined: true, action: {
-                    dismiss()
-                    onSwitch()
-                }) {
-                    // The Tabler device, centred, its label, larger, under it; the label up to two lines. The button
-                    // is always as high as the icon over two lines, so it keeps one size in both modes (as the genre
-                    // page's count tiles), and a one-line label sits with its icon in the middle of that height.
-                    ZStack {
-                        modeButtonContent(Text(verbatim: " \n "))
-                            .hidden()
-                        modeButtonContent(Text(watchMode ? "Switch to Remote" : "Switch to Watch Mode"))
-                    }
-                }
-                // The size of the app's other notes (`EmptyNote`, `RetryView`).
-                Text(explanation)
-                    .font(.footnote)
-                    .foregroundStyle(Color.fgSecondary)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .scenePadding(.horizontal)
-            }
+        List {
+            ModeRows { dismiss() }
         }
-        .activityTitle(watchMode ? "Watch Mode" : "Remote Mode")
-        .themedBackground()
-    }
-
-    private func modeButtonContent(_ label: Text) -> some View {
-        VStack(spacing: OutputLayout.modeIconToLabel) {
-            FinampIcon(systemName: watchMode ? "tabler-device-mobile" : "tabler-device-watch",
-                       size: OutputLayout.modeIconSize)
-                .foregroundStyle(Color.finampBlue)
-            label
-                .font(.body.weight(.semibold))
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-        }
+        .cardList()
+        .activityTitle("Mode")
+        .accentTitle()
+        .foregroundStyle(Color.fgPrimary)
     }
 }
 
@@ -596,7 +537,7 @@ private enum OutputLayout {
     static let volumeRowSpacing: CGFloat = 6
     // VoiceOver's step on the volume bar, as on Playback's progress line.
     static let volumeAdjustStep: Double = 0.05
-    // The switch beside the bar: the chip and its icon (its fill and outline a Home tile's, as the mode button's).
+    // The switch beside the bar: the chip and its icon (its fill a Home tile's, with an outline).
     static let switchSize: CGFloat = 30
     static let switchIconSize: CGFloat = 16
     // The 40 and 41 mm watches (under 220 pt tall): the sheet's rows closer together, Choose Output's button lower, so
@@ -612,13 +553,9 @@ private enum OutputLayout {
     static let nowPlayingInlineSize: CGFloat = 16
     static let nowPlayingBelowBaseline: CGFloat = 0.2
     static let routeIconSize: CGFloat = 18
-    // The mode page: the icon in its switch button, and the gap to the explanation under it.
-    static let modeIconSize: CGFloat = 24
-    static let modeIconToLabel: CGFloat = 4
-    // The outline round the mode button and the volume chip.
+    // The outline round the volume chip.
     static let outline: Double = 0.6
     static let outlineWidth: CGFloat = 1
-    static let modeButtonToText: CGFloat = 10
     // One line for the button's label and the volume line, smaller rather than cut on 40 mm.
     static let minimumTextScale: CGFloat = 0.75
 }

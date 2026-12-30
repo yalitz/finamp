@@ -212,7 +212,6 @@ private enum LibraryFilterRowLayout {
     // An undo chip's icon against its text size.
     static let chipIconShare: CGFloat = 1.05
     static let iconSize: CGFloat = 17
-    static let sheetIconSize: CGFloat = 18
     static let trailingSpacing: CGFloat = 8
     static let sortIconToLabel: CGFloat = 3
     static let rowSpacing: CGFloat = 6
@@ -232,9 +231,6 @@ private enum LibraryFilterRowLayout {
     static let emptySpacing: CGFloat = 8
     static let resetIconSize: CGFloat = 16
     static let resetIconToText: CGFloat = 6
-    // A sheet row: its icon, its text, then the check of the chosen one.
-    static let sheetIconToText: CGFloat = 8
-    static let sheetTextToCheck: CGFloat = 4
     // A switch's text takes two lines at most and shrinks to this share before a word is broken across lines
     // ("Fully down-loaded" on the 40 mm watch).
     static let sheetTextMinimumScale: CGFloat = 0.75
@@ -481,7 +477,7 @@ struct LibrarySortSheet: View {
     let onSelect: (WatchSortBy, WatchSortOrder) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @ScaledMetric(relativeTo: .body) private var iconSize = LibraryFilterRowLayout.sheetIconSize
+    @ScaledMetric(relativeTo: .body) private var iconSize = ChoiceRows.iconSize
 
     private var offline: Bool { PhoneSettings.shared.offline == true }
 
@@ -511,7 +507,7 @@ struct LibrarySortSheet: View {
                     // Finamp: `lib/components/MusicScreen/sort_and_filter_row.dart`,
                     // `_SortAndFilterMenuEntriesMixin._getMenuEntries`
                     if offline && currentSortBy.onlineOnly {
-                        HStack(alignment: .top, spacing: LibraryFilterRowLayout.sheetIconToText) {
+                        HStack(alignment: .top, spacing: ChoiceRows.iconToText) {
                             Image("tabler-info-circle")
                                 .icon(iconSize)
                             Text("Sorting by \(currentSortBy.label) is only available online. Currently falling back to default sort order")
@@ -539,27 +535,13 @@ struct LibrarySortSheet: View {
         }
     }
 
-    // A choice in the sheet: Finamp's icon and name, watchOS's check on the chosen one; a tap chooses and closes.
+    // Finamp's icon and name; a tap chooses and closes.
     private func sheetRow(icon: String, label: String, lines: Int, chosen: Bool, dimmed: Bool,
                           select: @escaping () -> Void) -> some View {
-        Button {
+        ChoiceRow(icon: icon, label: Text(verbatim: label), lines: lines, chosen: chosen, dimmed: dimmed) {
             select()
             dismiss()
-        } label: {
-            HStack(spacing: LibraryFilterRowLayout.sheetIconToText) {
-                Image(icon)
-                    .icon(iconSize)
-                Text(verbatim: label)
-                    .lineLimit(lines)
-                Spacer(minLength: LibraryFilterRowLayout.sheetTextToCheck)
-                if chosen {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(Color.finampBlue)
-                }
-            }
-            .foregroundStyle(dimmed ? Color.fgSecondary : Color.fgPrimary)
         }
-        .card(.listRow(), keepsTouches: true)
     }
 }
 
@@ -578,7 +560,7 @@ struct LibraryFilterSheet: View {
     @State private var wantedDownloaded: Tap?
     private var store: LibraryFilterStore { .shared }
 
-    @ScaledMetric(relativeTo: .body) private var iconSize = LibraryFilterRowLayout.sheetIconSize
+    @ScaledMetric(relativeTo: .body) private var iconSize = ChoiceRows.iconSize
 
     var body: some View {
         NavigationStack {
@@ -621,7 +603,7 @@ struct LibraryFilterSheet: View {
 
     private func filterToggle(title: LocalizedStringResource, icon: String, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
-            HStack(spacing: LibraryFilterRowLayout.sheetIconToText) {
+            HStack(spacing: ChoiceRows.iconToText) {
                 Image(icon)
                     .icon(iconSize)
                 Text(title)

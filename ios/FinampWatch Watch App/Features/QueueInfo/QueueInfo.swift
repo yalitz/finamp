@@ -109,7 +109,6 @@ struct PreviousTracks: View {
     // How many tracks sit before the playing one in the queue.
     private var count: Int { max(nowPlaying.queueIndex - 1, 0) }
 
-    private var chevronSize: CGFloat { TextSize.current(.footnote, in: fontContext) * QueueInfoLayout.chevronScale }
 
     var body: some View {
         if open {
@@ -197,10 +196,7 @@ struct PreviousTracks: View {
             HStack(spacing: QueueInfoLayout.chevronGap) {
                 Text("Previous Tracks")
                     .font(.footnote)
-                TablerChevronDown()
-                    .stroke(style: StrokeStyle(lineWidth: chevronSize / 12, lineCap: .round, lineJoin: .round))
-                    .frame(width: chevronSize, height: chevronSize)
-                    .rotationEffect(.degrees(open ? 180 : 0))
+                ExpandChevron(open: open)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(Color.fgPrimary)
@@ -273,24 +269,8 @@ private struct ClearNextUpButton: View {
     }
 }
 
-// Tabler's chevron-down, the one Finamp's "Previous Tracks" has: 6,9 to 12,15 to 18,9 on its 24-point grid, drawn
-// with a round line a twelfth of its size.
-// Finamp: `lib/components/PlayerScreen/queue_list.dart`, `PreviousTracksSectionHeader.build`
-private struct TablerChevronDown: Shape {
-    func path(in rect: CGRect) -> Path {
-        let unit = min(rect.width, rect.height) / 24
-        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit) }
-        var path = Path()
-        path.move(to: point(6, 9))
-        path.addLine(to: point(12, 15))
-        path.addLine(to: point(18, 9))
-        return path
-    }
-}
-
 private enum QueueInfoLayout {
     static let summarySpacing: CGFloat = 1
-    static let chevronScale: CGFloat = 1.3
     static let chevronGap: CGFloat = 2
     // Previous Tracks' rows, as the queue's other sections.
     static let shown = 10

@@ -244,6 +244,7 @@
     },
     "%lld%%": {},
     "?": {},
+    "About the modes": {},
     "Accent Colors": {},
     "Accent: %@": {},
     "Accessibility": {},
@@ -275,6 +276,7 @@
     "Close": {},
     "Collapsed": {},
     "Connect to Jellyfin": {},
+    "Controls Finamp on iPhone": {},
     "Couldn't find this item": {},
     "Couldn't reach your iPhone": {},
     "Couldn't send the log to your iPhone": {},
@@ -331,6 +333,8 @@
     },
     "Hours": {},
     "In Order": {},
+    "In Remote, Finamp on your iPhone plays the music and the watch controls it.": {},
+    "In Watch Mode, the watch plays its own downloads, without your iPhone. Liking a track, radio, Add to Queue and most quick actions need Remote.": {},
     "Layout": {},
     "Letter": {},
     "Library": {},
@@ -340,6 +344,7 @@
     "Logs": {},
     "Loop All": {},
     "Minutes": {},
+    "Mode": {},
     "More": {},
     "Move Down": {},
     "Move Up": {},
@@ -373,16 +378,6 @@
     "OK": {},
     "Offline Mode": {},
     "On Watch": {},
-    "On, the watch plays its own downloads, without your iPhone; some features aren't available. Off, it's a remote for Finamp on your iPhone.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On, the watch plays its own downloads, without your iPhone; some features aren't available. Off, it's a remote for Finamp on your iPhone."
-          }
-        }
-      }
-    },
     "Open Finamp on your iPhone": {},
     "Open Finamp on your iPhone to choose the output": {},
     "Open in Remote": {},
@@ -415,6 +410,7 @@
     "Recently Played": {},
     "Reconnecting to your iPhone": {},
     "Release Date": {},
+    "Remote": {},
     "Remote Mode": {},
     "Remove": {},
     "Remove %@": {},
@@ -441,16 +437,14 @@
     "Sort by": {},
     "Sorting by %@ is only available online. Currently falling back to default sort order": {},
     "Start playback to see the volume": {},
-    "Switch to Remote": {},
     "Switch to Watch Mode": {},
     "Switch to Watch Mode?": {},
     "That track is no longer in the queue": {},
-    "The watch controls Finamp on your iPhone, which plays the music.": {},
     "The watch couldn't store the file; it may be full.": {},
-    "The watch plays its own downloads, no iPhone needed. To add music, switch to Remote, then tap Download on a page or hold a track in a list.": {},
     "This Watch": {},
     "This watch is full. Remove some downloads or choose a lower quality.": {},
     "This watch is full. Remove some downloads to keep the ones that finished.": {},
+    "To add music to the watch, tap Download on a page in Remote.": {},
     "Total Time": {},
     "Track Count": {},
     "Tracks": {},
@@ -465,6 +459,7 @@
     "Volume": {},
     "Waiting for your iPhone": {},
     "Watch Mode": {},
+    "Watch downloads only, fewer features": {},
     "Watch volume": {},
     "What album pages show under the artist. With more than one on, they take turns every 5 seconds; tap for the next.": {},
     "Your Finamp chips, under the artist on Playback.": {},
