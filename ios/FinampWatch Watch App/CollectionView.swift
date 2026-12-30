@@ -92,10 +92,10 @@ struct CollectionView: View {
 
 
     // An album from an artist's Appears On goes to their first track, which can be deep in a compilation; its pages load
-    // until that track is there. The first track of the album is in view already. The watch's own: Finamp opens it at
-    // the top.
+    // until that track is there. The album's first track too: under the cover and the
+    // buttons it barely shows. The watch's own: Finamp opens it at the top.
     private func goToPerformer(in tracks: [LibraryItem], _ proxy: ScrollViewProxy) {
-        guard !placed, let index = pager.performerIndex, index > 0 else { return }
+        guard !placed, let index = pager.performerIndex else { return }
         guard tracks.indices.contains(index) else { return pager.requestMore() }
         placed = true
         marked = tracks[index].listKey
