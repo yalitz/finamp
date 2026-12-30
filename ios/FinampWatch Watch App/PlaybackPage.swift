@@ -375,8 +375,11 @@ struct PlaybackPage: View {
                             in: RoundedRectangle(cornerRadius: PlaybackLayout.playCornerRadius, style: .continuous)
                         )
                         .overlay {
-                            FadeRing(nowPlaying: nowPlaying, color: controlTint.opacity(PlaybackLayout.fadeRingOpacity),
-                                     cornerRadius: PlaybackLayout.playCornerRadius, lineWidth: PlaybackLayout.fadeRingWidth)
+                            // Not under a sheet, where it kept running behind the queue's own ring.
+                            if onScreen {
+                                FadeRing(nowPlaying: nowPlaying, color: controlTint.opacity(PlaybackLayout.fadeRingOpacity),
+                                         cornerRadius: PlaybackLayout.playCornerRadius, lineWidth: PlaybackLayout.fadeRingWidth)
+                            }
                         }
                         .touchMargin()
                 }

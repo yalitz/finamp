@@ -324,7 +324,8 @@ private struct QueueTitleBar: View {
                     // icon shadow is tiny).
                     .drawingGroup()
                     .overlay {
-                        FadeRing(nowPlaying: nowPlaying, color: .white, cornerRadius: Cards.trackCornerRadius,
+                        FadeRing(nowPlaying: nowPlaying, color: .white.opacity(QueueLayout.barFadeRingOpacity),
+                                 cornerRadius: Cards.trackCornerRadius,
                                  lineWidth: height * QueueLayout.barFadeRingShare, squareTrailing: true)
                     }
                     // Material's halo round the icon, as Finamp's IconButton there: outside the drawn-once cover, so
@@ -599,8 +600,10 @@ private enum QueueLayout {
     // Finamp: `lib/components/PlayerScreen/queue_list.dart`, `_CurrentTrackState.Icon`
     static let barPlayShadowShare: CGFloat = (10.0 * 0.57735 + 0.5) / 70
     // While the phone fades the music in or out, Finamp's fade ring runs round the cover: 4 pixels on its 70-pixel
-    // cover, in white at full strength (Playback's ring round its button is the button's colour at half strength).
+    // cover, in a white that lets a little of the cover through (Playback's ring round its button is the button's
+    // colour at half strength).
     // Finamp: `lib/components/audio_fade_progress_visualizer_container.dart`,
     // `_AudioFadeProgressVisualizerContainerState.build`
     static let barFadeRingShare: CGFloat = 4.0 / 70
+    static let barFadeRingOpacity: Double = 0.8
 }
