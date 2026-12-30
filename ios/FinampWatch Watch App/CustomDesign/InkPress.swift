@@ -14,9 +14,9 @@ import SwiftUI
 
 extension View {
     // The card draws Material's pressed highlight and ripple from the cell where the finger lands; the ink moves toward
-    // the card's centre as it grows and fills the content plus `insets` (out to the card's edge). The invisible grid
-    // keeps List scrolling while locating the touch origin through an invisible grid of cells. A long press, when there is one,
-    // runs `onLongPress` instead of the tap. Without `onTap` (a card only held, the queue's playing bar) a tap does
+    // the card's centre as it grows and fills the content plus `insets` (out to the card's edge). An
+    // invisible grid of cells finds where the touch began and keeps List scrolling. A long press, when there is one,
+    // runs `onLongPress` instead of the tap. Without `onTap` (Playback's title) a tap does
     // nothing and the card isn't a button.
     // Flutter: `material/ink_well.dart`, `material/ink_ripple.dart:241`
     // Finamp: `lib/components/AlbumScreen/track_list_tile.dart`, `TrackListItemTile.build`,

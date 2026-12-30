@@ -218,7 +218,7 @@ struct FavoritesLogo: View {
             .fill(Color.finampBlue.opacity(FavoritesCover.fillOpacity))
             .aspectRatio(1, contentMode: .fit)
             .overlay { CentredIcon(asset: "tabler-heart", share: FavoritesCover.iconShare).foregroundStyle(.white) }
-            .coverClip(circular: circular)
+            .clipShape(Rectangle().coverShape(circular: circular))
             .accessibilityHidden(true)
     }
 }

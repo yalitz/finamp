@@ -242,13 +242,6 @@ enum Covers {
     static let blurShade: Double = 0.675
 }
 
-extension View {
-    // A cover's shape: round for artists, rounded corners for the rest.
-    func coverClip(circular: Bool) -> some View {
-        clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: Covers.cornerRadius)))
-    }
-}
-
 extension Shape {
     // A cover's shape: a circle, or the covers' rounded square.
     func coverShape(circular: Bool) -> AnyShape {

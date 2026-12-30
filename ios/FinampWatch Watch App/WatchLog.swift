@@ -11,7 +11,7 @@ import WatchConnectivity
 nonisolated final class WatchLog: @unchecked Sendable {
     // Finamp: `lib/setup_logging.dart`, `applyLogLevel`
     enum Level: String {
-        // Routine events; Finamp keeps them only with Verbose Logging on, like its own FINE lines.
+        // Routine events, kept in the watch's own log only.
         case fine = "FINE"
         case info = "INFO"
         case warning = "WARNING"

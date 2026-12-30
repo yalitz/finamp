@@ -125,7 +125,7 @@ class WatchHandler {
   static Set<String> get watchRequestNames => _watchRequests.keys.toSet();
 
   @visibleForTesting
-  static void watchClearCachesForTest() => _watchClearCachesForTest();
+  static void watchClearCachesForTest() => _clearItemCaches();
 
   @visibleForTesting
   static Map<String, Object> watchFavoritesHeader(int? total, ContentType tab) => _favoritesHeader(total, tab);
@@ -141,19 +141,7 @@ class WatchHandler {
   static List<Map<String, Object>> watchRows(List<BaseItemDto> items) => _rows(items);
 
   @visibleForTesting
-  static ({List<BaseItemDto> tracks, int? startingIndex}) watchPlaybackSelection(
-    List<BaseItemDto> tracks, {
-    required int limit,
-    String? startId,
-    String? playlistEntryId,
-    int? shuffleSeed,
-  }) => _watchPlaybackSelection(
-    tracks,
-    limit: limit,
-    startId: startId,
-    playlistEntryId: playlistEntryId,
-    shuffleSeed: shuffleSeed,
-  );
+  static const watchPlaybackSelection = _watchPlaybackSelection;
 
   @visibleForTesting
   static Map<String, Object> watchQueueRow(FinampQueueItem track) => _queueRow(track);
@@ -187,55 +175,22 @@ class WatchHandler {
   static Map<String, Object> menuStateColors(BaseItemDto item) => _menuStateColors(item);
 
   @visibleForTesting
-  static Map<String, Object> watchListPage(
-    List<Map<String, Object>> rows, {
-    required int offset,
-    required int limit,
-    int? total,
-    ({int count, List<int> positions})? serverPage,
-    int replyBudget = _replyBudget,
-    Map<String, Object>? header,
-    Map<String, Object>? stats,
-  }) => _watchListPage(
-    rows,
-    offset: offset,
-    limit: limit,
-    total: total,
-    serverPage: serverPage,
-    replyBudget: replyBudget,
-    header: header,
-    stats: stats,
-  );
+  static const watchListPage = _watchListPage;
 
   @visibleForTesting
-  static ({List<BaseItemDto> items, ({int count, List<int> positions})? serverPage}) watchLetterMatches(
-    List<BaseItemDto> page,
-    String letter,
-    String? search,
-  ) => _watchLetterMatches(page, letter, search);
+  static const watchLetterMatches = _watchLetterMatches;
 
   @visibleForTesting
   static List<Map<String, String>> watchGenreItems(BaseItemDto item) => _watchGenreItems(item);
 
   @visibleForTesting
-  static Map<String, Object> sharedReplyBudget(
-    Map<String, List<Map<String, Object>>> lists,
-    Map<String, Object> rest,
-  ) => _sharedReplyBudget(lists, rest);
+  static const sharedReplyBudget = _sharedReplyBudget;
 
   @visibleForTesting
-  static Map<String, Object> watchArtistPage(
-    Map<String, Object> info,
-    List<Map<String, Object>> albums,
-    List<Map<String, Object>> others,
-    int othersTotal,
-  ) => _watchArtistPage(info, albums, others, othersTotal);
+  static const watchArtistPage = _watchArtistPage;
 
   @visibleForTesting
-  static Future<List<Map<String, Object>>> watchArtworks(
-    Map<String, dynamic> arguments, {
-    Future<String?> Function(String id, int size, String imageId, String imageTag, String? blurHash)? coverPath,
-  }) => _watchArtworks(arguments, coverPath: coverPath);
+  static const watchArtworks = _watchArtworks;
 
   @visibleForTesting
   static Future<Map<String, Object>?> watchFollowCover(String picture, BaseItemDto item) =>
@@ -308,7 +263,7 @@ void _rememberSent(BaseItemDto item) {
   if (_sentItems.length > _sentItemsLimit) _sentItems.remove(_sentItems.keys.first);
 }
 
-void _watchClearCachesForTest() {
+void _clearItemCaches() {
   _sentItems.clear();
   _playlistFirstTracks.clear();
   _childrenCache.clear();
@@ -612,11 +567,7 @@ PlatformException get _loggedOut =>
 String _cachesAccount = "";
 
 void _clearAccountCaches() {
-  _sentItems.clear();
-  _playlistFirstTracks.clear();
-  _childrenCache.clear();
-  _clearCoverColors();
-  _pairs.clear();
+  _clearItemCaches();
   _watchCoverCache.emptyCache().ignore();
   _featuresForgetAccount();
   _cachesAccount = _account();

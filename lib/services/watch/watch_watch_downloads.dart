@@ -308,15 +308,7 @@ Future<Map<String, Object?>> _watchDownloadPage(
     'next': null,
   };
   // The largest ARGB values reserve room for every cover's full palette. A null next offset covers up to 3 digits.
-  const largest = {
-    'coverPrimary': 0xffffffff,
-    'coverSecondary': 0xffffffff,
-    'color': 0xffffffff,
-    'onPrimary': 0xffffffff,
-    'background': 0xffffffff,
-    'surface': 0xffffffff,
-    'onSurface': 0xffffffff,
-  };
+  final largest = {for (final key in _menuColors(const ColorScheme.dark()).keys) key: 0xffffffff};
   // Encoded once. JSON only joins its parts, so each track then adds the exact size of what it adds: its row, its new
   // covers and palettes, and a comma before each that isn't first in its list or map. The cut falls at the same track
   // as encoding the whole page again after each would put it, at a fraction of the work.
@@ -401,11 +393,7 @@ abstract final class WatchDownloadsToWatchTesting {
   static Set<BaseItemDtoType> get watchDownloadTypes => _watchDownloadTypes;
 
   @visibleForTesting
-  static Map<String, Object> watchDownloadFeatures(
-    BaseItemDto item,
-    DownloadProfile? profile,
-    FinampFeatureChipsConfiguration configuration,
-  ) => _watchDownloadFeatures(item, profile, configuration);
+  static const watchDownloadFeatures = _watchDownloadFeatures;
 
   @visibleForTesting
   static List<BaseItemDto> watchMergeArtistTracks(List<BaseItemDto> albumTracks, List<BaseItemDto> performingTracks) =>
@@ -417,8 +405,6 @@ abstract final class WatchDownloadsToWatchTesting {
     required List<BaseItemDto> tracks,
     int offset = 0,
     String offer = '',
-    DownloadProfile? profile,
-    bool requireWifiForDownloads = true,
     required FinampFeatureChipsConfiguration featureChipsConfiguration,
     required Uri? Function(BaseItemDto item, {int? maxWidth, int? maxHeight}) imageUrl,
     required Uri Function(BaseItemDto item, {DownloadProfile? transcodingProfile}) trackDownloadUrl,
@@ -429,8 +415,6 @@ abstract final class WatchDownloadsToWatchTesting {
     tracks: tracks,
     offset: offset,
     offer: offer,
-    profile: profile,
-    requireWifiForDownloads: requireWifiForDownloads,
     featureChipsConfiguration: featureChipsConfiguration,
     imageUrl: imageUrl,
     trackDownloadUrl: trackDownloadUrl,
