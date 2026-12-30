@@ -196,8 +196,7 @@ private extension Cards {
     static let trailingControlGap: CGFloat = 4
 }
 
-// One swipe action on a list-row card: its name, its icon (an app image, Finamp's Tabler icon) and what it does; a
-// destructive one in watchOS's red.
+// One swipe action on a list-row card: its name, its icon (an app image, Finamp's Tabler icon) and what it does.
 struct CardSwipeAction {
     let title: LocalizedStringKey
     let image: String

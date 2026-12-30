@@ -54,9 +54,12 @@ nonisolated struct LibraryItem: Identifiable, Hashable {
     var genreItems: [LibraryItem] = []
 
     static func artists(from value: Any?) -> [LibraryItem] {
-        ((value as? [[String: Any]]) ?? []).map { artist in
+        // Each once, as Finamp's chips: a track's tags can name one twice.
+        // Finamp: `lib/components/PlayerScreen/artist_chip.dart`, `ArtistChips.build`
+        var seen = Set<String>()
+        return ((value as? [[String: Any]]) ?? []).compactMap { artist in
             let id = artist["id"] as? String ?? ""
-            return LibraryItem(
+            return !seen.insert(id).inserted ? nil : LibraryItem(
                 id: id,
                 name: artist["name"] as? String ?? "",
                 subtitle: "",

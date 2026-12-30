@@ -12,19 +12,11 @@ extension PhoneConnection {
         )
     }
 
-    // The phone checks the action name against its current index after reordering.
-    func runQuickAction(_ index: Int, action: String) async throws {
-        _ = try await request("quickAction", ["index": index, "action": action])
-    }
-
-    // A quick action started from the watch face (the Finamp Quick Action complication), run as Home runs it: by its
-    // place on Finamp's Home, looked up in the actions Home last showed, or asked for when it isn't among them.
-    func runQuickAction(named action: String) async throws {
-        var actions = QuickAction.cached ?? []
-        if !actions.contains(where: { $0.action == action }) { actions = try await home(quiet: true).actions }
-        guard let found = actions.first(where: { $0.action == action }) else {
-            throw PhoneError.phone(String(localized: "This quick action isn't on Finamp's Home."))
-        }
-        try await runQuickAction(found.index, action: found.action)
+    // Without an index (the watch face's quick action complications), the phone finds the action on Finamp's Home by name;
+    // with one it checks the name, as the actions may have been reordered.
+    func runQuickAction(_ action: String, at index: Int? = nil) async throws {
+        var args: [String: Any] = ["action": action]
+        args["index"] = index
+        _ = try await request("quickAction", args)
     }
 }

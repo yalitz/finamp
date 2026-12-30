@@ -24,7 +24,7 @@ struct OutputSheet: View {
         // The task belongs to the sheet so switching between loading, controls and errors leaves it running.
         ZStack {
             if let output {
-                OutputControls(route: output.route, routeType: output.routeType, crownEnabled: !showSource && scenePhase == .active)
+                OutputControls(route: output.route, routeType: output.routeType, crownEnabled: !showSource && !showOutputHelp && scenePhase == .active)
             } else if let error {
                 // A phone error can fill the screen, so Choose Output follows it (`ScrollingActionPage`).
                 ScrollingActionPage {
@@ -259,7 +259,6 @@ private struct ModeSheet: View {
         }
         .cardList()
         .activityTitle("Mode")
-        .accentTitle()
         .foregroundStyle(Color.fgPrimary)
     }
 }

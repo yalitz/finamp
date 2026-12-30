@@ -25,13 +25,13 @@ enum WatchDownloadSync {
     // (`_watchCoverColors`): an answer later than the usual wait (`PhoneError.noAnswer`) is asked for again and joins
     // the work still running there. A phone out of reach or not answering at all ends it, as any request.
     private static func page(
-        _ itemID: String, transcode: Bool, offer: String?, offset: Int, kbps: Int?
+        _ itemID: String, offer: String?, offset: Int, kbps: Int?
     ) async throws -> [String: Any] {
         while true {
             try Task.checkCancellation()
             do {
                 return try await PhoneConnection.shared.watchDownload(
-                    itemID, transcode: transcode, offer: offer, offset: offset, kbps: kbps
+                    itemID, offer: offer, offset: offset, kbps: kbps
                 )
             } catch PhoneError.noAnswer {
                 WatchLog.info("watchDownload: page at \(offset) still being made on the phone; asking again")
@@ -40,17 +40,16 @@ enum WatchDownloadSync {
     }
 
     // The store gets the complete collection once, preserving the order and repeated tracks of a playlist.
-    static func fetch(_ itemID: String, transcode: Bool, offer: String? = nil, kbps: Int? = nil) async throws {
-        // Finamp: `lib/models/finamp_models.dart`, `FinampSettings.downloadTranscodingProfile`. Sync gets its profile
-        // token with the first page.
-        var offer = offer
+    static func fetch(_ itemID: String, kbps: Int?) async throws {
+        // The first page's token, which keeps the next ones at its quality.
+        var offer: String?
         let source = AccountStore.shared.source
         var tracks: [DownloadStore.DownloadTrack] = []
         var covers: [String: URL] = [:]
         var colors: [String: DownloadStore.CoverColors] = [:]
         var total: Int?
         while true {
-            let reply = try await page(itemID, transcode: transcode, offer: offer, offset: tracks.count, kbps: kbps)
+            let reply = try await page(itemID, offer: offer, offset: tracks.count, kbps: kbps)
             offer = reply["offer"] as? String ?? offer
             let data = try JSONSerialization.data(withJSONObject: reply)
             let page = try JSONDecoder().decode(DownloadPage.self, from: data)
@@ -83,7 +82,7 @@ enum WatchDownloadSync {
                 guard tracks.count == page.total else { throw PhoneError.unexpectedReply }
                 try DownloadStore.shared.download(
                     page.collection, tracks: tracks, covers: covers, colors: colors,
-                    transcoded: transcode || kbps != nil, kbps: kbps,
+                    kbps: kbps,
                     requireWifiForDownloads: page.requireWifiForDownloads ?? true
                 )
                 return

@@ -89,7 +89,6 @@ struct PreviousTracks: View {
     @Binding var open: Bool
     static let latestID = "previousTracksLatest"
     static let headingID = "previousTracksHeading"
-    @Environment(\.fontResolutionContext) private var fontContext
     // nil until the phone has answered; a later load keeps the rows shown.
     @State private var tracks: [LibraryItem]?
     // Opened by a tap: the latest track is brought into view once it is listed, and only then (a heading coming back

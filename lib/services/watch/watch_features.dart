@@ -2,7 +2,8 @@ part of '../watch_helper.dart';
 
 // How a watch feature plugs into Finamp: the core stays unchanged and each feature attaches in one place, so removing
 // or adding one is just its own file plus one line in `_watchFeatures`. The core
-// (playing, the queue, the library, menus, covers) never names a feature: it asks every listed feature for its part.
+// (playing, the queue, the library, menus, covers) never names a feature: it asks every listed feature for its part. One
+// exception: `control` calls Finamp's own `toggleRadio` beside its other buttons' calls.
 //
 // A feature is one part file (`watch/watch_<feature>.dart`) holding one `_WatchFeature`.
 

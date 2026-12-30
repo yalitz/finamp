@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Filter and Sort: a library tab's top-left button opens one page with the tab's search (top
+// Filter and Sort: a library tab's top-right button opens one page with the tab's search (top
 // right), Finamp's filter row (without its letter button) and the letter arc. The tab itself shows only the undo
 // chips of what is on. Everything the page changes is the tab's own state, handed over as bindings.
 
@@ -13,7 +13,7 @@ struct FilterSortState {
     let unplayed: Binding<Bool>
 }
 
-// The tab's top-left button: Finamp's filter icon, blue while any filter is on.
+// The tab's top-right button: Finamp's filter icon, blue while any filter is on.
 struct FilterSortButton: View {
     let activeCount: Int
     let action: () -> Void
@@ -142,7 +142,6 @@ private struct FilterSortContent: View {
             // letters only.
             if state.kind != .downloads {
                 LibraryFilterRow(
-                    kind: state.kind,
                     sortBy: store.currentSortBy(for: state.kind),
                     sortOrder: store.currentSortOrder(for: state.kind),
                     favorites: store.favorites,

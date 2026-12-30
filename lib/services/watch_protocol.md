@@ -221,7 +221,7 @@ Each asks for one thing or performs one action. Scrolling asks only for the next
 | `moveInQueue` | `id`, `to` | `true`, or `gone`; see below |
 | `removeFromQueue` | `id` | `true`, or `gone`; see below |
 | `addToQueue` | `id` | `true` |
-| `quickAction` | `index`, `action` | `true` (refused if Finamp's list changed) |
+| `quickAction` | `action`, `index?` (none from the watch face: found by name) | `true` (refused if Finamp's list changed) |
 | `output` | — | `{route, routeType, volume}` |
 | `setVolume` | `volume` 0…1 | `true` |
 | `setSystemVolume` | `volume` 0…1 | the hidden `MPVolumeView` slider's accepted value; see below |
@@ -276,17 +276,16 @@ settled press as `watchPress`.
 `subtitle`, `duration`, `artworkKey` and `blurHash`. It can also carry `coverMenu`, `onDevice` and `favorite`. A skip
 uses the queue entry's `entryId`.
 
-**`watchDownload` args:** `id`, `transcode`, `kbps?`, `offer?`, `offset`.
+**`watchDownload` args:** `id`, `kbps?`, `offer?`, `offset`.
 
 **`watchDownload` result** (item fields are in Download item schema below): `{offer, requireWifiForDownloads,
 collection, tracks: [{item, url, extension, features, shortFeatures}], covers, colors, total, next}`. The page carries no login: the watch never holds the server's request headers.
 Start at zero and follow `next` until null (absent over WatchConnectivity). Each page uses the list reply budget and
-contains at least one remaining track. Sync starts without an offer and echoes the first page’s offer to keep its
-profile (this watch asks no transcoding question). `kbps` (the watch's choice: 320, 256, 128 or 64) transcodes in
-Finamp's download codec when the watch can play it at a bitrate (AAC, MP3), else in AAC; `transcode` without `kbps`
-uses Finamp's download profile, in AAC instead of Opus. The final page’s Wi-Fi requirement applies to audio and
-artwork
-tasks.
+contains at least one remaining track. The watch echoes the first page’s offer to keep its quality.
+`kbps` (the watch's choice: 320, 256, 128 or 64) transcodes in
+Finamp's download codec when the watch can play it at a bitrate (AAC, MP3), else in AAC; without `kbps`,
+the original files. The final page’s Wi-Fi requirement applies to audio and
+artwork tasks.
 
 **`watchFile` args:** `key` (`track:<id>:<extension>` or `cover:<id>`), `url`, `wifiOnly`, `account`.
 
@@ -327,7 +326,7 @@ watch's track menu).
 
 **`seek` result:** `true`; `false`, not seeking, when that queue entry is no longer playing.
 
-**`artworks` args:** `items: [{id, size, artworkKey?, blurHash?, colorsOnly?, upgrade?}]`.
+**`artworks` args:** `items: [{id, size, artworkKey?, blurHash?, colorsOnly?}]`.
 
 **`artworks` result:** `{artworks, colors, missing}` keyed by `<id>-<size>`. The first two are maps of JPEGs and cover
 colours respectively; `missing` is a list of keys.
@@ -374,7 +373,7 @@ never the end state, and never replaces final colours on either device.
 The phone keeps one pair per image key: file lookups by size (kept 30 seconds after success, released at once after a
 failure) and the colours, shared by BlurHash. A picture goes as soon as its file is ready, with the best colours known
 (without `final` while they aren't Finamp's own). `colorsOnly: true` answers at once with the best known and starts
-following the cover (`upgrade: true`: the watch holds a stand-in). List rows carry the best known colours, including
+following the cover. List rows carry the best known colours, including
 final ones. The watch asks colours for the covers it shows. A watch download always carries its covers' colours, with
 no time limit: Finamp's own theme, else (none, or stalled for 15 seconds) the same theme made on the CPU, else, for a
 picture that can't be read, Finamp's default theme. A page whose answer is late is asked again and joins the work still

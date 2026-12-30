@@ -77,11 +77,9 @@ final class ArtworkStore {
         let generation: Int
         let blurHash: String
         var priority = Priority.page
-        // Colours: the watch holds a stand-in, so the phone waits for Finamp's own theme before answering.
-        var upgrade = false
         var replyKey: String { "\(id)-\(size)" }
         var ask: PhoneConnection.ArtworkAsk {
-            PhoneConnection.ArtworkAsk(id: id, size: size, artworkKey: artworkKey, blurHash: blurHash, upgrade: upgrade)
+            PhoneConnection.ArtworkAsk(id: id, size: size, artworkKey: artworkKey, blurHash: blurHash)
         }
     }
 
@@ -298,15 +296,13 @@ final class ArtworkStore {
 
     // One ask per cover and lane at a time; a more urgent one raises the waiting ask.
     private func askColors(_ request: Request) {
-        var colors = request
-        colors.upgrade = request.entry.theme.current != nil
         if let index = colorQueue.firstIndex(where: { $0.entry === request.entry }) {
-            if colors.priority.rawValue > colorQueue[index].priority.rawValue { colorQueue[index].priority = colors.priority }
+            if request.priority.rawValue > colorQueue[index].priority.rawValue { colorQueue[index].priority = request.priority }
             return
         }
         guard !request.entry.askingColors else { return }
         request.entry.askingColors = true
-        colorQueue.append(colors)
+        colorQueue.append(request)
         pumpColors()
     }
 

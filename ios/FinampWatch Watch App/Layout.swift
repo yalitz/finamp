@@ -390,7 +390,6 @@ enum CoverRows {
 
 // The one gap of a library tab's top: between the filter row and the Artists tab's pills, and from them to the first
 // item below (one shared setting for a uniform gap, slightly wider so a pill isn't pressed by mistake).
-// System dialogs and alerts.
 enum LibraryTopRows {
     // The gap as seen, from what one row draws to what the next draws.
     static let gap: CGFloat = 15
@@ -519,7 +518,7 @@ enum PageHeader {
     // Between the cover row and the button strip.
     static let spacing: CGFloat = 10
     // A title word too wide for its line is shrunk to this share of the line, so rounding never tips it back into a
-    // hyphenated split (the queue's playing bar, the Artists tab's pills).
+    // hyphenated split (the Artists tab's pills).
     static let longWordFit: CGFloat = 0.97
     // A page's header cover (`PageCoverRow`: album, playlist, artist and favourites pages, the track menu): this share of
     // the screen's width (`Margins.screenSize`, via `CoverShareLayout`), a third against 11/40 for a list's cover
@@ -688,8 +687,7 @@ enum PageButtons {
     // under another element is pulled up by this, so the gap to it is the same as any gap on the page, counted to the
     // icons, not to the strip's frame.
     static let iconInkTop: CGFloat = verticalPadding + iconSize * iconMargin
-    // The buttons a little apart from what's above and below them: the page's gap and this share more on each side
-    //.
+    // The buttons a little apart from what's above and below them: the page's gap and this share more on each side.
     static let roomShare: CGFloat = 0.4
     // The least space between two buttons.
     static let labelGap: CGFloat = 6
@@ -837,11 +835,6 @@ extension View {
     // Widens content on m1 out to the card edge: Home's tile grid and the page-button strips.
     func widenToCardEdge() -> some View { WidenToCardEdge { self } }
 
-    @ViewBuilder
-    fileprivate func widenedToCardEdge(_ widens: Bool) -> some View {
-        if widens { widenToCardEdge() } else { self }
-    }
-
     // A List of cover rows (the cover tabs, favourite albums and artists, the artist page): rows may be shorter than
     // watchOS's minimum row height, which is taller than the 49 mm cover, so every row is exactly its cover's height.
     func coverList() -> some View {
@@ -937,10 +930,8 @@ struct CoverShareLayout: Layout {
 
 // The strip design: the strip reaches the card edge on both sides and is split into equal parts with
 // `PageButtons.labelGap` between them, each button centred in its part. Every label is the same size on every page
-// (`PageButtons.labelSize`); one that doesn't fit wraps within its lines (`WordRows`). `widens` false: the strip is
-// inside something already widened to the card edge (the item menu's paged strips), so it fills what it is given.
+// (`PageButtons.labelSize`); one that doesn't fit wraps within its lines (`WordRows`).
 struct ButtonStrip<Content: View>: View {
-    var widens = true
     // Its gap above counted to the icons' tops (`PageButtons.iconInkTop`). Off for a strip of counts, with no icons.
     var alignsIconTops = true
     @ViewBuilder let content: Content
@@ -949,7 +940,7 @@ struct ButtonStrip<Content: View>: View {
         EqualParts { content }
             // The gap between the buttons takes no button's tap; before the widening, so it widens with the strip.
             .touchOwner()
-            .widenedToCardEdge(widens)
+            .widenToCardEdge()
             .padding(.top, alignsIconTops ? PageHeader.spacing * PageButtons.roomShare - PageButtons.iconInkTop : 0)
             .padding(.bottom, alignsIconTops ? PageHeader.spacing * PageButtons.roomShare : 0)
     }

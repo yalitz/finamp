@@ -104,8 +104,7 @@ struct LibraryHub: View {
             }
         } label: {
             // The icon above the name, so a name keeps the column's whole width. One size for every name
-            // (`labelSize`), following Text Size; a name with no room ends in "…" rather than shrinking on its own
-            //.
+            // (`labelSize`), following Text Size; a name with no room ends in "…" rather than shrinking on its own.
             VStack(spacing: LibraryHubLayout.iconGap) {
                 Image(icon)
                     .icon(labelSize * LibraryHubLayout.iconShare)

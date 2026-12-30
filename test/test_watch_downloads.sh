@@ -131,7 +131,7 @@ let full = open("{}")
 let huge = JFItem(id: other, runTimeTicks: Int64.max / 2)
 do {
     try full.download(JFItem(id: album, type: "MusicAlbum"), tracks: [(huge, URL(string: "https://server/x")!, "m4a", nil, nil)],
-                      covers: [:], colors: [:], transcoded: true, kbps: 320,
+                      covers: [:], colors: [:], kbps: 320,
                       requireWifiForDownloads: true)
     preconditionFailure("a download larger than the free space was accepted")
 } catch let error as PhoneError {
@@ -151,7 +151,7 @@ let six = (1...6).map { String(repeating: String($0), count: 32) }
 let busy = open("{}")
 try busy.download(JFItem(id: album, type: "MusicAlbum"),
                   tracks: six.map { (JFItem(id: $0), URL(string: "https://server/\($0)")!, "aac", nil, nil) },
-                  covers: [:], colors: [:], transcoded: false, requireWifiForDownloads: true)
+                  covers: [:], colors: [:], requireWifiForDownloads: true)
 precondition(status(busy) == "downloads (test): tracks 1 queued, 5 running; covers ")
 // A delivery goes through `keep`, as from WatchConnectivity: set aside, then put in place once accepted.
 func deliver(_ store: DownloadStore, _ description: String, _ bytes: [UInt8], requested: String? = nil,
@@ -196,7 +196,7 @@ let pictured = open("{}")
 try FileManager.default.removeItem(at: coverFile)
 try pictured.download(JFItem(id: album, type: "MusicAlbum", imageTags: ["Primary": "tag"]),
                       tracks: [(JFItem(id: other), URL(string: "https://server/\(other)")!, "aac", nil, nil)],
-                      covers: [album: URL(string: "https://server/cover")!], colors: [:], transcoded: false,
+                      covers: [album: URL(string: "https://server/cover")!], colors: [:],
                       requireWifiForDownloads: true)
 let albumCover = folder.appending(path: "covers/\(album)")
 deliver(pictured, "cover:\(album)", [1], requested: "https://server/cover")
@@ -221,7 +221,7 @@ precondition(!FileManager.default.fileExists(atPath: stale.path) && FileManager.
 let first = open("{}")
 try first.download(JFItem(id: album, type: "MusicAlbum"),
                    tracks: [(JFItem(id: other), URL(string: "https://server/\(other)")!, "aac", nil, nil)],
-                   covers: [:], colors: [:], transcoded: false, requireWifiForDownloads: true)
+                   covers: [:], colors: [:], requireWifiForDownloads: true)
 WatchMode.shared.owner = "second"
 first.phoneFailed("track:\(other):aac", detail: "gone", retry: false, url: "https://server/\(other)", account: "account")
 deliver(first, "track:\(other):aac", [3], requested: "https://server/\(other)", account: "account")

@@ -42,7 +42,7 @@ let scratch = FileManager.default.temporaryDirectory.appending(path: UUID().uuid
 final class PhoneConnection {
     static let shared = PhoneConnection()
     struct ArtworkAsk {
-        let id: String, size: Int, artworkKey: String, blurHash: String, upgrade: Bool
+        let id: String, size: Int, artworkKey: String, blurHash: String
     }
     enum Priority { case cover, colors, background }
     typealias Reply = (covers: [String: Data], colors: [String: [String: Any]], missing: Set<String>)
@@ -81,12 +81,14 @@ let twin = LibraryItem(id: "other", name: "", subtitle: "", artworkKey: "other-t
 let entry = store.displayed(item)
 precondition(entry.preview != nil && entry.pictures.isEmpty)
 let gate = AsyncStream<Void>.makeStream()
+var pictured = false
 phone.handler = { asks, colorsOnly in
-    // A plain ask gets the stand-in at once; an upgrade waits for Finamp's own (as the phone does).
+    // Finamp's own colours are ready by the time the picture has come.
     if colorsOnly {
-        return ([:], Dictionary(uniqueKeysWithValues: asks.map { (key($0), $0.upgrade ? finamp : standIn) }), [])
+        return ([:], Dictionary(uniqueKeysWithValues: asks.map { (key($0), pictured ? finamp : standIn) }), [])
     }
     for await _ in gate.stream { break }
+    pictured = true
     return (Dictionary(uniqueKeysWithValues: asks.map { (key($0), Data([1])) }),
             Dictionary(uniqueKeysWithValues: asks.map { (key($0), standIn) }), [])
 }
@@ -99,10 +101,8 @@ precondition(phone.asks.filter { !$0.colorsOnly && $0.asks.contains { $0.id == "
 precondition(entry.preview == nil)
 precondition(store.displayed(twin).pictures.isEmpty && store.displayed(twin).theme === entry.theme)
 
-// 2. The picture came with stand-in colours: Finamp's own are asked for at once (an upgrade) and replace them.
+// 2. The picture came with stand-in colours: Finamp's own are asked for at once and replace them.
 try await waitUntil { entry.colorsFinal }
-let upgrade = phone.asks.last { $0.colorsOnly }!
-precondition(upgrade.asks.allSatisfy(\.upgrade))
 precondition(store.show(item, size: 100))
 
 // 3. A stand-in never replaces Finamp's own colours (a row or push arriving later).

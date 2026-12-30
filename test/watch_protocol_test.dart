@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:finamp/services/watch_helper.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Verifies that Swift, Dart, and watch_protocol.md declare the same requests and pushes.
@@ -33,15 +34,8 @@ void main() {
       .join('\n');
   final bridge = File(_bridge).readAsStringSync();
 
-  // The core's request table and each feature's (`requests:` in its `_WatchFeature`), top-level entries only.
-  final core = _between(helper, 'final Map<String, _WatchRequest> _coreRequests = {', '\n};');
-  final features = RegExp(r'^  requests: \{\n(.*?)^  \},|requests: \{([^\n]*)\}', multiLine: true, dotAll: true)
-      .allMatches(helper)
-      // A table the formatter keeps on one line lists its entries one per line here, as a longer table has them.
-      .map((match) => match.group(1) ?? match.group(2)!.replaceAll(RegExp(r",\s*"), "\n"))
-      .join('\n');
-  final handled = {..._names(core, r"^  '(\w+)':"), ..._names(features, r"^(?:    )?'(\w+)':")}
-    ..remove('watchState'); // iOS's own query
+  // What the phone answers: the core's requests and every registered feature's.
+  final handled = WatchHandler.watchRequestNames.difference({'watchState'}); // iOS's own query
   final answeredNatively = _names(bridge, r'method == "(\w+)"');
   final sent = _names(watch, r'request\("(\w+)"');
   final documentedRequests = _names(_between(protocol, '## Requests', '## Pushes'), r'^\| `(\w+)` \|');

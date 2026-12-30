@@ -283,7 +283,7 @@ private struct RowPressStyle: ButtonStyle {
     }
 }
 
-// Downloads shows its search on its own. The other tabs show the same chip beside the letter filter.
+// An undo chip of what narrows a tab: a filter, its letter or its search.
 struct LibraryFilterChip: View {
     let label: String
     // The filter's icon in place of its words (the tab's undo chips); the words stay for VoiceOver.
@@ -323,7 +323,6 @@ struct LibraryFilterChip: View {
 // the order, as Finamp's secondary press does.
 // Finamp: `lib/components/MusicScreen/sort_and_filter_row.dart`, `SortAndFilterRow.build`
 struct LibraryFilterRow: View {
-    let kind: LibraryKind
     let sortBy: WatchSortBy
     let sortOrder: WatchSortOrder
     let favorites: Bool
@@ -355,12 +354,10 @@ struct LibraryFilterRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // The controls' touch reach: `touchReach` on the free sides, half the gap towards a neighbouring control (given
-    // by the caller).
-    private func reach(leading: CGFloat = LibraryFilterRowLayout.touchReach,
-                       trailing: CGFloat = LibraryFilterRowLayout.touchReach) -> EdgeInsets {
-        EdgeInsets(top: LibraryFilterRowLayout.touchReach, leading: leading,
-                   bottom: LibraryFilterRowLayout.touchReach, trailing: trailing)
+    // The controls' touch reach: `touchReach` on the free sides, half the gap towards a control before it.
+    private func reach(leading: CGFloat = LibraryFilterRowLayout.touchReach) -> EdgeInsets {
+        let free = LibraryFilterRowLayout.touchReach
+        return EdgeInsets(top: free, leading: leading, bottom: free, trailing: free)
     }
 
     private var controlRow: some View {
@@ -529,7 +526,6 @@ struct LibrarySortSheet: View {
             }
             .cardList()
             .activityTitle("Sort by")
-            .accentTitle()
             .foregroundStyle(Color.fgPrimary)
             .themedBackground()
         }
@@ -580,7 +576,6 @@ struct LibraryFilterSheet: View {
                 }
             }
             .activityTitle("Filters")
-            .accentTitle()
             .foregroundStyle(Color.fgPrimary)
             .themedBackground()
         }

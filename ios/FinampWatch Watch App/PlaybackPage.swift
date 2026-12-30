@@ -142,7 +142,7 @@ struct PlaybackPage: View {
                 }
             }
         }
-        // The visible album chip owns navigation while the background absorbs stray taps.
+        // The background absorbs stray taps.
         .touchOwner()
         // Toolbar items on both sides make watchOS centre the clock.
         // A top-right button: the status sign finds the clock centred (`TopBarKey`).
@@ -263,6 +263,8 @@ struct PlaybackPage: View {
             .inkHaloCentre()
             .touchMargin()
             .trackHeart { store.toggleFavorite() }
+            // Finamp keeps the hearts: Watch Mode shows them only.
+            .disabled(WatchMode.shared.isOn)
             .accessibilityLabel(FavoriteHeart.label(nowPlaying.favorite))
     }
 
@@ -637,7 +639,7 @@ struct ChipCoverBlur: View {
             }
         }
         // A drawing only: clipping doesn't limit where a view takes taps, and without this the chip's button took
-        // taps on the whole screen, so a tap on the cover no longer opened the album. VoiceOver skips it the same way.
+        // taps on the whole screen. VoiceOver skips it the same way.
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -731,7 +733,7 @@ private extension PlaybackLayout {
     // The watch's own stops; Finamp's player shades its cover with one even black at 0.675.
     // Finamp: `lib/screens/blurred_player_screen_background.dart`, `BlurredPlayerScreenBackground.build`
     static let coverShade: [Double] = [0.23, 0.63, 0.85]
-    // With Finamp's "Use High Contrast Colors" (`PhoneSettings.highContrast`): darker, the watch's own stops; Finamp's
+    // With Finamp's "Use High Contrast Colors" (`WatchSettings.highContrast`): darker, the watch's own stops; Finamp's
     // setting raises its accent's contrast instead (8:1 against 5.5:1).
     // Finamp: `lib/services/theme_provider.dart`, `colorSchemeFromRawTheme`
     static let coverShadeHighContrast: [Double] = [0.38, 0.78, 1.0]

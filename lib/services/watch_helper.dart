@@ -119,7 +119,10 @@ class WatchHandler {
   static final ProviderObserver stateObserver = _WatchStateObserver();
 
   @visibleForTesting
-  static void watchRememberSentForTest(BaseItemDto item) => _watchRememberSentForTest(item);
+  static void watchRememberSentForTest(BaseItemDto item) => _rememberSent(item);
+
+  @visibleForTesting
+  static Set<String> get watchRequestNames => _watchRequests.keys.toSet();
 
   @visibleForTesting
   static void watchClearCachesForTest() => _watchClearCachesForTest();
@@ -178,12 +181,10 @@ class WatchHandler {
   static void logFromWatchForTest(List<Object?> lines) => _logFromWatch(lines);
 
   @visibleForTesting
-  static Map<String, Object> watchRowCover(BaseItemDto item, {Map<String, Object>? playing}) =>
-      _watchRowCover(item, playing: playing);
+  static Map<String, Object> watchRowCover(BaseItemDto item) => _watchRowCover(item);
 
   @visibleForTesting
-  static Map<String, Object> menuStateColors(BaseItemDto item, {Map<String, Object>? playing}) =>
-      _menuStateColors(item, playing: playing);
+  static Map<String, Object> menuStateColors(BaseItemDto item) => _menuStateColors(item);
 
   @visibleForTesting
   static Map<String, Object> watchListPage(
@@ -234,31 +235,19 @@ class WatchHandler {
   static Future<List<Map<String, Object>>> watchArtworks(
     Map<String, dynamic> arguments, {
     Future<String?> Function(String id, int size, String imageId, String imageTag, String? blurHash)? coverPath,
-    Future<ColorScheme?> Function(BaseItemDto cover)? finampTheme,
-  }) => _watchArtworks(arguments, coverPath: coverPath, finampTheme: finampTheme);
+  }) => _watchArtworks(arguments, coverPath: coverPath);
+
+  @visibleForTesting
+  static Future<Map<String, Object>?> watchFollowCover(String picture, BaseItemDto item) =>
+      _followCover(picture, item.blurHash, item);
 
   @visibleForTesting
   static Future<Map<String, Object>> watchArtworkEntry(
     String picture,
     String path, {
-    String? id,
     String? blurHash,
     required bool colorsOnly,
-    bool wantFinal = false,
-    BaseItemDto? follow,
-    String? pushKey,
-    Future<ColorScheme?> Function(BaseItemDto cover)? finampTheme,
-  }) => _watchArtworkEntry(
-    picture,
-    path,
-    id: id,
-    blurHash: blurHash,
-    colorsOnly: colorsOnly,
-    wantFinal: wantFinal,
-    follow: follow,
-    pushKey: pushKey,
-    finampTheme: finampTheme,
-  );
+  }) => _watchArtworkEntry(picture, path, blurHash: blurHash, colorsOnly: colorsOnly);
 }
 
 const _watchChannel = MethodChannel('com.unicornsonlsd.finamp-ios/watch');
@@ -318,8 +307,6 @@ void _rememberSent(BaseItemDto item) {
   _sentItems[item.id] = item;
   if (_sentItems.length > _sentItemsLimit) _sentItems.remove(_sentItems.keys.first);
 }
-
-void _watchRememberSentForTest(BaseItemDto item) => _rememberSent(item);
 
 void _watchClearCachesForTest() {
   _sentItems.clear();

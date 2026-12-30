@@ -21,7 +21,7 @@ struct ProgressLine<Below: View>: View {
     // The drag's target while it's shown (nil when the preview ends: a release, a tap, a cancelled touch).
     var onScrub: ((Double?) -> Void)? = nil
     var onSeek: ((Double) -> Void)? = nil
-    // The played part; the rest at 30%, as Finamp's slider (its inactive track is 35% of the same colour), and the dot.
+    // The played part; the rest at 35%, as Finamp's slider, and the dot.
     var tint: Color = .white
     @ViewBuilder let below: Below
     // A finger is on the block (a tap too): the line thickens. The system clears it when the touch ends or is
@@ -154,7 +154,7 @@ private extension PlaybackLayout {
 
     // The progress bar: the part still to play, how far a finger moves before it drags (a shorter move is a tap, which
     // never seeks), the touch's ease in and out, and VoiceOver's step.
-    static let progressRestOpacity: Double = 0.3
+    static let progressRestOpacity: Double = 0.35
     static let progressDragStart: CGFloat = 4
     static let progressTouchAnimation: Double = 0.15
     static let progressAdjustStep: Double = 0.05

@@ -73,7 +73,8 @@ class _ArtworkTheme {
   RawThemeResult? storedKey;
   ColorScheme? stored;
   Map<String, Object>? colors;
-  final pending = <bool, Future<Map<String, Object>?>>{};
+  // The BlurHash's palette being made.
+  Future<Map<String, Object>?>? standIn;
 
   // Finamp's own full-quality theme (`'final': true`) is never replaced by a stand-in.
   void accept(Map<String, Object> incoming) {

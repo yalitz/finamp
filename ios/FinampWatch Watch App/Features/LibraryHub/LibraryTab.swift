@@ -99,14 +99,15 @@ final class LibraryTab {
         if items == nil { error = nil }
         let started = generation
         do {
-            let page = try await listPage(offset: 0, quiet: items != nil)
+            // Every row shown of the downloads: one further down can have finished or gone, with the first page the same.
+            let page = try await listPage(offset: 0, limit: kind == .downloads ? items?.count ?? 0 : 0, quiet: items != nil)
             guard !Task.isCancelled, generation == started, query == asked else { return }
             // The rows and their options draw together. Asking for options first cost 0.5–0.6 s.
             // Not from this watch's own downloads list in Remote: those are Watch Mode's options, not Remote's.
             if !showsWatchDownloads || WatchMode.shared.isOn, let options = page.options { filterStore.apply(options, for: kind) }
             if kind == .downloads { downloadCounts = page.counts }
             let first = page.items
-            if page.hasMore, let current = items, current.count > first.count,
+            if page.hasMore, let current = items, current.count >= first.count,
                current.prefix(first.count).map(\.id) == first.map(\.id) {
                 items = first + current.dropFirst(first.count)
             } else {
@@ -177,13 +178,13 @@ final class LibraryTab {
 
     // A letter and a search can leave a whole server page without a visible row to trigger the next one: follow the
     // phone's offset until a match or the end, keeping the first page's filter settings.
-    private func listPage(offset: Int, quiet: Bool = false) async throws -> ListPage {
+    private func listPage(offset: Int, limit: Int = 0, quiet: Bool = false) async throws -> ListPage {
         let started = generation
         var from = offset
         var options: LibraryListOptions?
         while true {
             var page = try await PhoneConnection.shared.list(
-                kind.type, offset: from, limit: Pager.pageSize, quiet: quiet,
+                kind.type, offset: from, limit: max(limit, Pager.pageSize), quiet: quiet,
                 letter: letter, search: search, unplayed: unplayed, genreID: genre?.id,
                 onWatch: showsWatchDownloads && !WatchMode.shared.isOn
             )

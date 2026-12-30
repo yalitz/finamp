@@ -79,7 +79,7 @@ struct WatchDownloadButton: View {
         prompt.busy = true
         defer { prompt.busy = false }
         do {
-            try await WatchDownloadSync.fetch(item.id, transcode: false, kbps: store.chosenKbps(item.id))
+            try await WatchDownloadSync.fetch(item.id, kbps: store.chosenKbps(item.id))
         } catch is CancellationError {
         } catch {
             PhoneMessage.show(error)
@@ -162,7 +162,7 @@ private struct WatchDownloadDialogs: ViewModifier {
         prompt.busy = true
         defer { prompt.busy = false }
         do {
-            try await WatchDownloadSync.fetch(item.id, transcode: false, kbps: kbps)
+            try await WatchDownloadSync.fetch(item.id, kbps: kbps)
             // A tap to feel, no sound: watchOS's "success" plays a chime.
             Haptics.click()
         } catch is CancellationError {

@@ -158,7 +158,7 @@ private struct TrackMenu: View {
         .environment(\.pageButtonColor, .white)
     }
 
-    // The track's album page, as Playback's album chip opens it.
+    // The track's album page, opened by its chip.
     // Finamp: `lib/components/PlayerScreen/album_chip.dart`, `_AlbumChipContent.build`
     private var album: LibraryDestination? {
         guard !track.albumID.isEmpty else { return nil }

@@ -9,7 +9,6 @@ Future<List<Map<String, Object>>> _artworks(Map<String, dynamic> arguments) => _
 Future<List<Map<String, Object>>> _watchArtworks(
   Map<String, dynamic> arguments, {
   Future<String?> Function(String id, int size, String imageId, String imageTag, String? blurHash)? coverPath,
-  Future<ColorScheme?> Function(BaseItemDto cover)? finampTheme,
 }) async {
   final requests = (arguments['items'] as List)
       .take(_watchCoverBatch)
@@ -18,12 +17,12 @@ Future<List<Map<String, Object>>> _watchArtworks(
   final settled = List<Map<String, Object>?>.filled(requests.length, null);
   final all = Future.wait([
     for (final (index, request) in requests.indexed)
-      _artworkEntry(request, coverPath: coverPath, finampTheme: finampTheme).then(
+      _artworkEntry(request, coverPath: coverPath).then(
         (entry) {
           settled[index] = entry;
         },
         onError: (Object error, StackTrace stack) {
-          final identity = request['artworkKey'] ?? request['imageId'] ?? request['blurHash'] ?? 'none';
+          final identity = request['artworkKey'] ?? request['blurHash'] ?? 'none';
           _logger.warning("Watch artwork for ${request['id']} ($identity): request failed", error, stack);
           settled[index] = const {};
         },
@@ -41,18 +40,13 @@ Future<List<Map<String, Object>>> _watchArtworks(
   ];
 }
 
-// Extract the picture's own identity (imageId + imageTag + blurHash, or coverless playlist ID) from the request
+// Extract the picture's own identity (`artworkKey` and BlurHash, or a coverless playlist's ID) from the request
 // instead of looking up a cached item copy in `_sentItems` that another push/row path could overwrite.
 ({String? imageId, String imageTag, String? playlistId, String? blurHash}) _coverIdentity(
   Map<String, dynamic> request,
 ) {
   final rawHash = request['blurHash'] as String?;
   final blurHash = rawHash != null && rawHash.isNotEmpty ? rawHash : null;
-  final explicitId = request['imageId'] as String?;
-  final explicitTag = request['imageTag'] as String?;
-  if (explicitId != null && explicitId.isNotEmpty) {
-    return (imageId: explicitId, imageTag: explicitTag ?? '', playlistId: null, blurHash: blurHash);
-  }
   final artworkKey = request['artworkKey'] as String? ?? '';
   if (artworkKey.startsWith('first-')) {
     final playlistId = artworkKey.substring('first-'.length);
@@ -88,7 +82,6 @@ Future<_Cover?> _coverFromHook(
 Future<Map<String, Object>> _artworkEntry(
   Map<String, dynamic> request, {
   Future<String?> Function(String id, int size, String imageId, String imageTag, String? blurHash)? coverPath,
-  Future<ColorScheme?> Function(BaseItemDto cover)? finampTheme,
 }) async {
   final id = request['id'] as String? ?? '';
   final size = (request['size'] as int? ?? _defaultWatchArtworkSize).clamp(16, 1200);
@@ -125,37 +118,22 @@ Future<Map<String, Object>> _artworkEntry(
 
   final picture = imageId != null ? "$imageId-$imageTag" : "";
   if (colorsOnly) {
-    // The ask gets the best colours known at once (Finamp's own, else the BlurHash's stand-in), and the phone starts
-    // following the cover: Finamp's own theme follows by push. `upgrade`: the watch holds only the stand-in (logged;
-    // only the tests' stand-in theme, `finampTheme`, is waited for).
+    // The ask gets the best colours known at once (Finamp's own, else the BlurHash's stand-in); Finamp's own theme of
+    // the cover follows by push.
     if (picture.isEmpty && blurHash == null) {
       _logger.warning("Watch colours for $id: no picture identity");
       return const {};
     }
-    final upgrade = request['upgrade'] == true;
-    final requestKey = request['artworkKey'] as String?;
-    // Follow the real item's cover, as Playback follows the playing track's; with its final colours known already,
-    // nothing to follow (no item lookup).
-    final follow = finampTheme == null && !_knowsFinalColors(picture, blurHash)
-        ? firstTrack ?? await _realCoverItem(id)
-        : null;
-    if (account != _cachesAccount) return const {};
-    final answer = await _watchArtworkEntry(
-      picture,
-      '',
-      id: id,
-      blurHash: blurHash,
-      colorsOnly: true,
-      wantFinal: upgrade,
-      follow: follow,
-      pushKey: requestKey != null && requestKey.isNotEmpty ? requestKey : null,
-      finampTheme: finampTheme,
-    );
-    if (account != _cachesAccount) return const {};
-    if (upgrade && (answer['colors'] as Map?)?['final'] != true) {
-      _logger.fine("Watch colours for $id (image $picture): Finamp's own theme follows by push");
+    if (!_knowsFinalColors(picture, blurHash)) {
+      unawaited(() async {
+        // The real item's cover, as Playback follows the playing track's. Finding it can take a server request.
+        final item = firstTrack ?? await _realCoverItem(id);
+        if (item == null || account != _cachesAccount) return;
+        await _followCover(picture, blurHash, item, pushKey: request['artworkKey'] as String?);
+      }());
     }
-    return answer;
+    final answer = await _watchArtworkEntry(picture, '', id: id, blurHash: blurHash, colorsOnly: true);
+    return account == _cachesAccount ? answer : const {};
   }
 
   if (imageId == null) {
@@ -167,14 +145,7 @@ Future<Map<String, Object>> _artworkEntry(
   }
   final cover = await _coverJoined(id, size, imageId, imageTag, blurHash, coverPath);
   if (cover == null || account != _cachesAccount) return const {};
-  return _watchArtworkEntry(
-    cover.picture,
-    cover.path,
-    id: id,
-    blurHash: cover.blurHash,
-    colorsOnly: false,
-    finampTheme: finampTheme,
-  );
+  return _watchArtworkEntry(cover.picture, cover.path, id: id, blurHash: cover.blurHash, colorsOnly: false);
 }
 
 final _pairs = <String, _ArtworkPair>{};
@@ -194,7 +165,7 @@ _ArtworkPair _pair(String picture, String? hash) {
   _pairs[key] = pair;
   // Don't evict a lease while the bridge or a joining request can still use it.
   while (_pairs.length > 120) {
-    final idle = _pairs.entries.where((e) => e.value.files.isEmpty && e.value.theme.pending.isEmpty).firstOrNull;
+    final idle = _pairs.entries.where((e) => e.value.files.isEmpty && e.value.theme.standIn == null).firstOrNull;
     if (idle == null || idle.key == key) break;
     _pairs.remove(idle.key);
   }
@@ -214,7 +185,7 @@ void _clearCoverColors() {
   _pushedCoverColors.clear();
   if (_pushing) _pushIfChanged('coverColors', Map<String, Object>.of(_pushedCoverColors));
   for (final pair in _pairs.values) {
-    pair.theme.pending.clear();
+    pair.theme.standIn = null;
     pair.theme.colors = null;
     pair.theme.stored = null;
     pair.theme.storedKey = null;
@@ -225,61 +196,39 @@ void _clearCoverColors() {
 // exactly as the playing track's (`_followPlayingCover`): the real item, Finamp's subscription kept open until it
 // delivers, the colours pushed to the watch the moment they come (`_followCover`, `coverColors`). Until then the
 // BlurHash's palette stands in (no mark), like the blurred picture. Final colours are never replaced by a stand-in.
-// `follow`: the real item whose cover to follow (an ask from the watch); list rows pass none and get the stand-in.
-// `pushKey`: the watch's own `artworkKey` when it differs from `picture` (e.g. `first-<id>`, `artist-<id>`).
-// `finampTheme`: tests stand in for Finamp's theme; `wantFinal` then waits for it.
 Future<Map<String, Object>> _watchArtworkEntry(
   String picture,
   String path, {
   String? id,
   String? blurHash,
   required bool colorsOnly,
-  bool wantFinal = false,
-  BaseItemDto? follow,
-  String? pushKey,
-  Future<ColorScheme?> Function(BaseItemDto cover)? finampTheme,
 }) async {
   final theme = _pair(picture, blurHash).theme;
   final label = "Watch colours for ${id ?? picture} (image $picture, hash $blurHash)";
 
-  if (!_knowsFinalColors(picture, blurHash)) {
-    final cover = finampTheme == null ? null : _testCover(picture, blurHash);
-    if (cover != null) {
-      theme.pending.putIfAbsent(true, () async {
-        final scheme = await finampTheme!(cover);
-        if (scheme != null) theme.accept({..._menuColors(scheme), 'final': true});
-        unawaited(theme.pending.remove(true));
-        return theme.colors;
-      });
-    } else if (follow != null) {
-      unawaited(_followCover(picture, blurHash, follow, pushKey: pushKey));
-    }
-  }
+  _knowsFinalColors(picture, blurHash);
   // The stand-in: the BlurHash's palette, quick, while nothing is known.
   if (theme.colors == null && blurHash != null && blurHash.isNotEmpty) {
-    theme.pending.putIfAbsent(false, () {
+    theme.standIn ??= () {
       late final Future<Map<String, Object>?> work;
       work = Future<Map<String, Object>?>(() async {
         try {
           final scheme = await _hashScheme(blurHash, label);
-          if (theme.pending[false] != work) return null;
+          if (theme.standIn != work) return null;
           if (scheme != null) theme.accept(_menuColors(scheme));
           return theme.colors;
         } finally {
-          if (theme.pending[false] == work) unawaited(theme.pending.remove(false));
+          if (theme.standIn == work) theme.standIn = null;
         }
       });
       return work;
-    });
+    }();
   }
 
   final ready = theme.colors;
   // A picture goes now with the best colours known; Finamp's own follow by push (the watch knows them by `final`).
   if (!colorsOnly) return {'path': path, 'colors': ?ready};
-  if (ready?['final'] == true) return {'colors': ready!};
-  final testRun = theme.pending[true];
-  if (wantFinal && testRun != null) return {'colors': ?((await testRun) ?? theme.colors)};
-  return {'colors': ?(ready ?? await (theme.pending[false] ?? Future<Map<String, Object>?>.value()))};
+  return {'colors': ?(ready ?? await theme.standIn)};
 }
 
 // Finamp's own colours of the cover are known: from this run, or kept by Finamp (`_storedScheme`, taken in here).
@@ -288,18 +237,6 @@ bool _knowsFinalColors(String picture, String? blurHash) {
   final stored = _storedScheme(blurHash, theme);
   if (stored != null) theme.accept({..._menuColors(stored), 'final': true});
   return theme.colors?['final'] == true;
-}
-
-// Tests only: the cover as an item, from its key.
-BaseItemDto? _testCover(String picture, String? blurHash) {
-  final dash = picture.indexOf('-');
-  if (dash <= 0) return null;
-  final tag = picture.substring(dash + 1);
-  return BaseItemDto(
-    id: BaseItemId(picture.substring(0, dash)),
-    imageTags: {'Primary': tag},
-    imageBlurHashes: blurHash == null || blurHash.isEmpty ? null : ImageBlurHashes(primary: {tag: blurHash}),
-  );
 }
 
 // Covers followed as the playing track's is (`_followPlayingCover`): in the foreground, Finamp's own theme request
@@ -417,6 +354,16 @@ void _deliverFollowedColors(
   _followWaiters.remove(picture)?.complete(colors);
 }
 
+typedef _CoverFollower =
+    Future<Map<String, Object>?> Function(
+      String picture,
+      String? blurHash,
+      BaseItemDto item, {
+      String? pushKey,
+      bool cpu,
+    });
+
+// `pushKey`: the watch's own `artworkKey` when it differs from `picture` (e.g. `first-<id>`, `artist-<id>`).
 Future<Map<String, Object>?> _followCover(
   String picture,
   String? blurHash,

@@ -1,9 +1,7 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:finamp/services/downloads_service.dart';
-import 'package:finamp/color_schemes.g.dart';
 import 'package:finamp/hive_registrar.g.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
@@ -18,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:image/image.dart' as image;
 
 // Verifies that the watch's cover colours are Finamp's dark-theme colours while the phone is in light theme.
 const _blurHash = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj';
@@ -27,17 +26,26 @@ BaseItemDto _item({String? blurHash = _blurHash}) => BaseItemDto(
   imageBlurHashes: blurHash == null ? null : ImageBlurHashes(primary: {'tag': blurHash}),
 );
 
-const _coverA = 'a0000000000000000000000000000001';
 const _coverB = 'b0000000000000000000000000000002';
-const _coverC = 'c0000000000000000000000000000003';
-const _coverD = 'd0000000000000000000000000000004';
 const _coverE = 'e0000000000000000000000000000005';
-const _coverF = 'f0000000000000000000000000000006';
 
-// Nothing downloaded on the iPhone.
+// Nothing downloaded on the iPhone but, when given, a cover.
 class _NoDownloads extends Fake implements DownloadsService {
+  _NoDownloads([this.cover]);
+  final File? cover;
+
+  @override
+  DownloadItem? getImageDownload({BaseItemDto? item, String? blurHash}) =>
+      cover == null ? null : _CoverDownload(cover!);
+
   @override
   DownloadItemStatus getStatus(DownloadStub stub, int? children) => DownloadItemStatus.notNeeded;
+}
+
+class _CoverDownload extends Fake implements DownloadItem {
+  _CoverDownload(this.file);
+  @override
+  final File file;
 }
 
 void main() {
@@ -154,31 +162,18 @@ void main() {
     expect(WatchHandler.watchRowCover(item)['coverMenu'], joined['colors']);
   });
 
-  test('Finamp\'s own theme replaces the BlurHash stand-in, never the reverse', () async {
-    final hash = _blurHash.replaceFirst('WB', 'WY');
-    const picture = '$_coverA-tagA';
-    final finamp = Completer<ColorScheme?>();
-    final standIn = await WatchHandler.watchArtworkEntry(
-      picture,
-      '',
-      blurHash: hash,
-      colorsOnly: true,
-      finampTheme: (_) => finamp.future,
-    );
+  test("a cover's own colours, from its file while Finamp is in the background, replace the stand-in", () async {
+    final cover = File('${directory.path}/cover.png')
+      ..writeAsBytesSync(image.encodePng(image.Image(width: 8, height: 8)..clear(image.ColorRgb8(200, 60, 20))));
+    GetIt.instance.registerSingleton<DownloadsService>(_NoDownloads(cover));
+    final item = _item(blurHash: _blurHash.replaceFirst('WB', 'WY'))..imageTags = {'Primary': 'tag'};
+    final key = WatchHandler.watchRowCover(item)['artworkKey'] as String;
+    final standIn = await WatchHandler.watchArtworkEntry(key, '', blurHash: item.blurHash, colorsOnly: true);
     expect(standIn['colors'], isNot(containsPair('final', true)));
-    finamp.complete(darkColorScheme);
-    final upgraded = await WatchHandler.watchArtworkEntry(
-      picture,
-      '',
-      blurHash: hash,
-      colorsOnly: true,
-      wantFinal: true,
-      finampTheme: (_) => finamp.future,
-    );
-    expect(upgraded['colors'], containsPair('final', true));
-    expect(upgraded['colors'], containsPair('coverPrimary', darkColorScheme.primary.toARGB32()));
-    final later = await WatchHandler.watchArtworkEntry(picture, '', blurHash: hash, colorsOnly: true);
-    expect(later['colors'], upgraded['colors']);
+    final colors = await WatchHandler.watchFollowCover(key, item);
+    expect(colors, containsPair('final', true));
+    expect(colors!['coverPrimary'], isNot((standIn['colors'] as Map)['coverPrimary']));
+    expect(WatchHandler.watchRowCover(item)['coverMenu'], colors);
   });
 
   test('a picture goes at once with the stand-in, not yet final', () async {
@@ -188,42 +183,9 @@ void main() {
       'cover.jpg',
       blurHash: hash,
       colorsOnly: false,
-      finampTheme: (_) => Completer<ColorScheme?>().future,
     );
     expect(answer['path'], 'cover.jpg');
     expect((answer['colors'] as Map?)?['final'], isNot(true));
-  });
-
-  test('Finamp\'s theme runs for the cover\'s own image ID, tag and BlurHash', () async {
-    final hash = _blurHash.replaceFirst('WB', 'WQ');
-    BaseItemDto? asked;
-    final answer = await WatchHandler.watchArtworkEntry(
-      '$_coverC-tagC',
-      '',
-      blurHash: hash,
-      colorsOnly: true,
-      wantFinal: true,
-      finampTheme: (cover) async {
-        asked = cover;
-        return darkColorScheme;
-      },
-    );
-    expect(asked?.imageId, _coverC);
-    expect(asked?.imageTags?['Primary'], 'tagC');
-    expect(asked?.blurHash, hash);
-    expect(answer['colors'], containsPair('final', true));
-  });
-
-  test('queue and album rows share the playing theme by image key or hash, never by title', () {
-    const colors = {'color': 0xff123456, 'onPrimary': 0xff000000};
-    const playing = {'artworkKey': 'album-tag', 'blurHash': 'same', 'coverMenu': colors};
-    final track = _item(blurHash: null)
-      ..albumId = BaseItemId('album')
-      ..albumPrimaryImageTag = 'tag';
-    expect(WatchHandler.watchRowCover(track, playing: playing)['coverMenu'], colors);
-    expect(WatchHandler.watchRowCover(_item(blurHash: 'same'), playing: playing)['coverMenu'], colors);
-    final other = WatchHandler.watchRowCover(_item(blurHash: 'different'), playing: playing);
-    expect(other.containsKey('coverMenu'), isFalse);
   });
 
   test('a cache miss leaves colours open for the picture and never waits for it', () {
@@ -238,26 +200,6 @@ void main() {
     final reply = await WatchHandler.watchArtworkEntry('uncached', '', blurHash: fresh, colorsOnly: true);
     expect(reply['colors'], isNotEmpty);
     expect(WatchHandler.watchRowCover(_item(blurHash: fresh))['coverMenu'], reply['colors']);
-  });
-
-  test('a Finamp theme that does not come leaves no grey and is asked again', () async {
-    const picture = '$_coverD-retry';
-    final failed = await WatchHandler.watchArtworkEntry(
-      picture,
-      '',
-      colorsOnly: true,
-      wantFinal: true,
-      finampTheme: (_) async => null,
-    );
-    expect(failed, isEmpty);
-    final retried = await WatchHandler.watchArtworkEntry(
-      picture,
-      '',
-      colorsOnly: true,
-      wantFinal: true,
-      finampTheme: (_) async => darkColorScheme,
-    );
-    expect(retried['colors'], containsPair('final', true));
   });
 
   test('a stored BlurHash theme is reused without a theme run', () async {
@@ -285,13 +227,8 @@ void main() {
   });
 
   test('Finamp\'s stored theme is final at once, with the picture and without a theme run', () async {
-    Future<Map<String, Object>> entry(bool colorsOnly) => WatchHandler.watchArtworkEntry(
-      '$_coverE-stored',
-      'picture.jpg',
-      blurHash: _blurHash,
-      colorsOnly: colorsOnly,
-      finampTheme: (_) => throw StateError('A stored theme needs no run'),
-    );
+    Future<Map<String, Object>> entry(bool colorsOnly) =>
+        WatchHandler.watchArtworkEntry('$_coverE-stored', 'picture.jpg', blurHash: _blurHash, colorsOnly: colorsOnly);
     final picture = await entry(false);
     expect(picture['path'], 'picture.jpg');
     expect(picture['colors'], containsPair('final', true));
@@ -366,33 +303,11 @@ void main() {
         coverLookedUp = true;
         return null;
       },
-      finampTheme: (_) => Completer<ColorScheme?>().future,
     );
 
     expect(coverLookedUp, isFalse);
     expect(results, hasLength(1));
     expect(results.single['colors'], isNotEmpty);
     expect(results.single.containsKey('path'), isFalse);
-  });
-
-  test('an upgrade answers with the stand-in when Finamp\'s theme fails, and Finamp\'s once it comes', () async {
-    final hash = _blurHash.replaceFirst('WB', 'WU');
-    const picture = '$_coverF-tagUp';
-    Map<String, Object> ask() => {
-      'id': _coverF,
-      'size': 200,
-      'artworkKey': picture,
-      'blurHash': hash,
-      'colorsOnly': true,
-      'upgrade': true,
-    };
-    final failed = await WatchHandler.watchArtworks({
-      'items': [ask()],
-    }, finampTheme: (_) async => null);
-    expect((failed.single['colors'] as Map?)?['final'], isNot(true));
-    final retried = await WatchHandler.watchArtworks({
-      'items': [ask()],
-    }, finampTheme: (_) async => darkColorScheme);
-    expect(retried.single['colors'], containsPair('final', true));
   });
 }

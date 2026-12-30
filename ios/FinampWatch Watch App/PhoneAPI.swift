@@ -4,10 +4,8 @@ import Foundation
 extension PhoneConnection {
     // Byte limits and filters can shorten a page. The phone's hasMore says whether to continue.
     // Cached pages refresh quietly. Later pages prefetch as the end approaches.
-    // The phone's most rows per request (`_defaultPageSize`, `lib/services/watch_helper.dart`), not Finamp's own page
-    // of 100 (`lib/services/music_screen_provider.dart`, `musicScreenPageSize`).
     func list(
-        _ type: String, parentId: String? = nil, offset: Int = 0, limit: Int = 50, quiet: Bool = false,
+        _ type: String, parentId: String? = nil, offset: Int, limit: Int, quiet: Bool = false,
         letter: String? = nil, search: String? = nil, unplayed: Bool = false,
         genreID: String? = nil, performerID: String = "", onWatch: Bool = false
     ) async throws -> ListPage {
@@ -39,18 +37,6 @@ extension PhoneConnection {
             counts: DownloadCounts(reply["stats"]),
             performerIndex: reply["performerIndex"] as? Int
         )
-    }
-
-    // The Artists tab's switch ("Album Artists" / "Performing Artists") and the library's other choices are the
-    // watch's own, never written to Finamp's settings: Remote keeps them itself (`RemoteLibraryOptions`) and sends
-    // them with each list request; Watch Mode answers them (`WatchModeHelper`).
-    func setSetting(_ name: String, _ enabled: Bool) async throws {
-        guard WatchMode.shared.isOn else {
-            guard name == "albumArtists" else { throw PhoneError.unexpectedReply }
-            RemoteLibraryOptions.shared.setAlbumArtists(enabled)
-            return
-        }
-        _ = try await WatchModeHelper.shared.handle("setSetting", ["name": name, "enabled": enabled])
     }
 
     // Watch Mode's per tab sort and library filters (Remote Mode's: `LibraryFilterStore.updateOptions`).
@@ -219,8 +205,6 @@ extension PhoneConnection {
         let size: Int
         let artworkKey: String
         let blurHash: String
-        // Colours only: the watch keeps the BlurHash's palette and wants the picture's own.
-        var upgrade = false
     }
 
     // Quiet: a cover or its colours never turn the activity sign or mark the link failed. The cover's own placeholder
@@ -232,7 +216,6 @@ extension PhoneConnection {
             if !request.artworkKey.isEmpty { item["artworkKey"] = request.artworkKey }
             if !request.blurHash.isEmpty { item["blurHash"] = request.blurHash }
             if colorsOnly { item["colorsOnly"] = true }
-            if request.upgrade { item["upgrade"] = true }
             return item
         }
         let reply = try await request("artworks", ["items": items], quiet: true, priority: priority ?? (colorsOnly ? .colors : .cover))

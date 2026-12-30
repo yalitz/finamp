@@ -101,8 +101,8 @@ def declaration(source, name):
             depth += 1
         elif source[at] in ")]}":
             depth -= 1
-        # A body's closing brace, a statement's semicolon or an enum value's comma ends it.
-        if depth < 0 or depth == 0 and (source[at] in ";," or source[at] == "}" and source[at + 1:at + 2] == "\n"):
+        # A body's closing brace or a statement's semicolon ends it (an enum value runs on to the enum's end).
+        if depth < 0 or depth == 0 and (source[at] == ";" or source[at] == "}" and source[at + 1:at + 2] == "\n"):
             return "".join(source[start.start():at + 1].split())
     return None
 

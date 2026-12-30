@@ -149,7 +149,7 @@ final class Pager {
     // added or removed past the first page changes only the total).
     func takeQuietly(_ first: ListPage) {
         guard case .loaded(let current) = state else { return show(first) }
-        if first.hasMore, current.count > first.items.count, first.total == nil || first.total == total,
+        if first.hasMore, current.count >= first.items.count, first.total == nil || first.total == total,
            current.prefix(first.items.count).map(\.listKey) == first.items.map(\.listKey) {
             state = .loaded(first.items + current.dropFirst(first.items.count))
         } else {
@@ -599,25 +599,17 @@ private struct PillPair: View {
 // Finamp: `lib/components/MusicScreen/artist_type_selection_row.dart`, `ArtistTypeSelectionRow.build`
 private struct ArtistTypePills: View {
     let albumArtists: Bool
-    // The pill just tapped, shown chosen while the phone is told.
-    @State private var asked: Bool?
 
     var body: some View {
         PillPair(
             titles: (String(localized: "Album"), String(localized: "Performing")),
-            names: ("Album Artists", "Performing Artists"), firstChosen: asked ?? albumArtists
-        ) { album in Task { await choose(album) } }
-    }
-
-    // The pill shows chosen at once; the list starts over once the setting has changed (asked before, the phone would
-    // list the artists it listed until now).
-    private func choose(_ album: Bool) async {
-        guard asked == nil, album != albumArtists else { return }
-        asked = album
-        defer { asked = nil }
-        await PhoneMessage.attempt {
-            _ = try await PhoneConnection.shared.setSetting("albumArtists", album)
-            PhoneSettings.shared.albumArtists = album
+            names: ("Album Artists", "Performing Artists"), firstChosen: albumArtists
+        ) { album in
+            if WatchMode.shared.isOn {
+                WatchModeHelper.shared.setAlbumArtists(album)
+            } else {
+                RemoteLibraryOptions.shared.setAlbumArtists(album)
+            }
         }
     }
 }

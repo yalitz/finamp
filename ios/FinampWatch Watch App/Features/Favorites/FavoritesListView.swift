@@ -52,7 +52,6 @@ struct FavoritesListView: View {
         }
         .coverList()
         .activityTitle(verbatim: title)
-        .accentTitle()
         .task(id: pager.loading) { if pager.loading { await pager.load() } }
         .task(id: pager.isLoadingMore) { await pager.loadMore() }
         .refreshOnPhoneUpdate { await pager.refresh() }

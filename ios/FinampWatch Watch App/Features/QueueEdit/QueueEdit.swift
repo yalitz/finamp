@@ -22,13 +22,14 @@ extension PhoneConnection {
     }
 }
 
-// The track being dragged: where it started, the rows' middles on the screen when it was picked up (where it can
-// land), and the place it would land now.
+// A drag: the rows it was picked up from and their middles on the screen (where it can land), the dragged one's place
+// among them, and the place it would land now. Once the queue has other rows it means nothing.
 private struct QueueDrag: Equatable {
-    let id: String
+    let rows: [String]
     let from: Int
     let centres: [CGFloat]
     var target: Int
+    var id: String { rows[from] }
 }
 
 // A section's rows, each card with Finamp's drag handle: the feature hands the handle to the card
@@ -64,7 +65,7 @@ struct QueueEditRows<Row: View>: View {
     // The rows in the order the drag shows them.
     private var shown: [LibraryItem] {
         let rows = rows
-        guard let drag, rows.indices.contains(drag.from) else { return rows }
+        guard let drag, drag.rows == rows.map(\.queueEntryID) else { return rows }
         var order = rows
         order.move(fromOffsets: [drag.from], toOffset: drag.target > drag.from ? drag.target + 1 : drag.target)
         return order
@@ -118,7 +119,7 @@ struct QueueEditRows<Row: View>: View {
                         guard let from = rows.firstIndex(where: { $0.queueEntryID == track.queueEntryID }) else { return }
                         if state == nil {
                             Haptics.click()
-                            let picked = QueueDrag(id: track.queueEntryID, from: from,
+                            let picked = QueueDrag(rows: rows.map(\.queueEntryID), from: from,
                                                    centres: rows.indices.map { frames.frames[$0]?.midY ?? .infinity }, target: from)
                             pickedUp.drag = picked
                             state = picked
@@ -134,7 +135,8 @@ struct QueueEditRows<Row: View>: View {
                     }
                     .onEnded { value in
                         defer { pickedUp.drag = nil }
-                        guard let picked = pickedUp.drag, picked.id == track.queueEntryID else { return }
+                        guard let picked = pickedUp.drag, picked.id == track.queueEntryID,
+                              picked.rows == rows.map(\.queueEntryID) else { return }
                         let landing = Self.target(picked, moved: value.translation.height)
                         if landing != picked.from { move(track, from: picked.from, to: landing) }
                     }

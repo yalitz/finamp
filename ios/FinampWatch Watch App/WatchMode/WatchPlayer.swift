@@ -202,11 +202,12 @@ final class WatchPlayer {
         }
     }
 
-    // To an entry still to play, or back to one already played; false when it is no longer in the queue.
+    // To an entry still to play, or back to one already played; false when it is no longer in the queue. One that just
+    // started by itself is already there.
     // Finamp: `lib/services/music_player_background_task.dart`, `MusicPlayerBackgroundTask.skipToIndex`
     func skip(toEntry id: String) -> Bool {
-        guard let index, let target = entries.firstIndex(where: { $0.id == id }), target != index else { return false }
-        go(to: target)
+        guard let target = entries.firstIndex(where: { $0.id == id }) else { return false }
+        if target != index { go(to: target) }
         return true
     }
 

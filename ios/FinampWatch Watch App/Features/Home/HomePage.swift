@@ -35,7 +35,7 @@ struct HomePage: View {
     private func quickAction(_ action: QuickAction) -> some View {
         QuickActionButton(action: action) {
             await playThenShowPlayback(onPlay) {
-                try await PhoneConnection.shared.runQuickAction(action.index, action: action.action)
+                try await PhoneConnection.shared.runQuickAction(action.action, at: action.index)
             }
         }
     }

@@ -201,7 +201,7 @@ private struct ThemedBackground: ViewModifier {
 }
 
 extension View {
-    // Titles in the asset's fixed accent (Finamp's blue).
+    // Titles in the accent.
     func accentTitle() -> some View {
         toolbarForegroundStyle(ThemeStore.shared.scheme?.primary ?? Color("AccentColor"), for: .navigationBar)
     }

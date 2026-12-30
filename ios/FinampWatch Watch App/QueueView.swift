@@ -218,6 +218,7 @@ struct QueueView: View {
     }
 
     private func load() async {
+        if case .failed = state { state = .loading }
         do {
             let key = QueueCache.currentKey
             // The counts of the queue being asked for, kept with its rows (`LoadedQueue`).
@@ -492,6 +493,8 @@ private struct QueueModeButtons: View {
                               tint: nowPlaying.radio && nowPlaying.radioAvailable ? active : Self.inactive, titleLines: 2) {
                 await change(\.radio, to: !nowPlaying.radio, action: "toggleRadio")
             }
+            // Finamp's radio runs on the iPhone.
+            .disabled(WatchMode.shared.isOn)
         }
         .iconButtonsHalo()
     }

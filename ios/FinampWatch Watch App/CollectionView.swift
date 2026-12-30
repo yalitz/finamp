@@ -7,7 +7,6 @@ struct CollectionView: View {
     @State private var pager: Pager
     // The page has gone to the first track of the artist whose Appears On opened it: once a visit.
     @State private var placed = false
-    @Environment(\.openLibraryDestination) private var open
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(collection: LibraryItem, type: String, performerID: String = "", onPlay: @escaping () -> Void) {
@@ -79,7 +78,6 @@ struct CollectionView: View {
         // Finamp: `lib/components/AlbumScreen/item_info.dart`, `ItemInfo.build`,
         // `lib/components/AlbumScreen/album_screen_content.dart`, `_AlbumScreenContentState.build`
         .activityTitle(verbatim: collection.name)
-        .accentTitle()
         .task(id: pager.loading) { if pager.loading { await pager.load() } }
         .task(id: pager.isLoadingMore) { await pager.loadMore() }
         .refreshOnPhoneUpdate { await pager.refresh() }
@@ -144,13 +142,8 @@ struct CollectionView: View {
                                 duration: totalDuration(tracks), countUnknown: countUnknown,
                                 offlineTotal: offlineTotal)
             }
-            // An album or a playlist: Finamp's New Queue buttons, and its download to the watch; Favourite Tracks: its
-            // Play and Shuffle.
-            if type == "albums" || type == "playlists" {
-                ItemPlayButtons(item: collection, kind: type == "playlists" ? .playlists : .albums, onPlay: onPlay)
-            } else {
-                CollectionPlayButtons { shuffle in await play(shuffle: shuffle) }
-            }
+            // Finamp's New Queue buttons, and its download to the watch.
+            ItemPlayButtons(item: collection, kind: type == "playlists" ? .playlists : .albums, onPlay: onPlay)
         }
     }
 
@@ -177,16 +170,10 @@ struct CollectionView: View {
 
     // Favourites play a window around the tapped track (its index), so any favourite plays however long the list is.
     // A playlist entry names its own place: the same track can be in a playlist more than once.
-    private func playRequest(startId: String? = nil, entryID: String = "", index: Int? = nil, shuffle: Bool = false) async throws {
+    private func playRequest(startId: String, entryID: String, index: Int?) async throws {
         var extra: [String: Any] = type == "favorites" ? index.map { ["index": $0] } ?? [:] : [:]
         if !entryID.isEmpty { extra["playlistEntryId"] = entryID }
-        try await PhoneConnection.shared.play(type, parentId: collection.id, startId: startId, shuffle: shuffle, extra: extra)
-    }
-
-    private func play(startId: String? = nil, index: Int? = nil, shuffle: Bool = false) async {
-        await playThenShowPlayback(onPlay) {
-            try await playRequest(startId: startId, index: index, shuffle: shuffle)
-        }
+        try await PhoneConnection.shared.play(type, parentId: collection.id, startId: startId, extra: extra)
     }
 }
 
@@ -369,20 +356,6 @@ final class StatCycle {
             if available.contains(candidate) { return candidate }
         }
         return available.first ?? .tracks
-    }
-}
-
-// A list's Play and Shuffle where the page isn't one item (Favourite Tracks): the same buttons as `ItemPlayButtons`,
-// played from the list itself.
-// Finamp: `lib/menus/components/playbackActions/playback_actions.dart`, `PlayPlaybackAction.build`
-struct CollectionPlayButtons: View {
-    let play: (_ shuffle: Bool) async -> Void
-
-    var body: some View {
-        ButtonStrip {
-            LabeledIconButton(title: "Play", systemImage: "tabler-player-play") { await play(false) }
-            LabeledIconButton(title: "Shuffle", systemImage: "tabler-arrows-shuffle") { await play(true) }
-        }
     }
 }
 

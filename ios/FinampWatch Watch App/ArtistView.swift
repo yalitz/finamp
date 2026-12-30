@@ -52,7 +52,6 @@ struct ArtistView: View {
             .clearListRow()
         }
         .activityTitle(verbatim: artist.name)
-        .accentTitle()
         .coverList()
         .task(id: pager.loading) { if pager.loading { await load() } }
         .task(id: pager.isLoadingMore) { await pager.loadMore() }
@@ -167,7 +166,6 @@ struct GenreView: View {
             }
         }
         .activityTitle(verbatim: genre.name)
-        .accentTitle()
         .cardList()
         .task { if !loaded { await load() } }
         .refreshOnPhoneUpdate { await refreshInfo() }

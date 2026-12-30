@@ -96,7 +96,7 @@ struct ContentView: View {
         .onOpenURL { url in
             guard url.scheme == "finamp-watch", url.host == "quick-action", let action = url.pathComponents.last,
                   action != "/" else { return }
-            Task { await playThenShowPlayback(showPlayer) { try await PhoneConnection.shared.runQuickAction(named: action) } }
+            Task { await playThenShowPlayback(showPlayer) { try await PhoneConnection.shared.runQuickAction(action) } }
         }
     }
 }

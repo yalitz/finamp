@@ -249,8 +249,8 @@ int _onBlack(Color color) => color.atContrast(5.5, const Color(0xFF000000), true
 
 // A menu's first frame precedes its request. Send the colours the phone already knows with the row
 // that opens it, including queue rows. Never look up a playlist's first track just for decoration.
-Map<String, Object> _watchRowCover(BaseItemDto item, {Map<String, Object>? playing}) {
-  final colors = _menuStateColors(item, playing: playing);
+Map<String, Object> _watchRowCover(BaseItemDto item) {
+  final colors = _menuStateColors(item);
   return {
     'artworkKey': _artworkKey(item),
     'blurHash': _blurHash(item) ?? "",
@@ -260,21 +260,15 @@ Map<String, Object> _watchRowCover(BaseItemDto item, {Map<String, Object>? playi
 
 // A player's full-quality theme can arrive after the row. Check again without fetching a picture or
 // waiting for a worker. Two different items can share a cover, even when the server gives them different IDs.
-Map<String, Object> _menuStateColors(BaseItemDto item, {Map<String, Object>? playing}) {
+Map<String, Object> _menuStateColors(BaseItemDto item) {
   final source = _knownCoverSource(item);
   final hash = _blurHash(source);
   final picture = _artworkKey(source);
   if (picture.isEmpty && (hash == null || hash.isEmpty)) return const {};
   final theme = _pair(picture, hash).theme;
-  final menu = playing?['coverMenu'];
-  if (menu is Map<String, Object> &&
-      ((picture.isNotEmpty && playing?['artworkKey'] == picture) ||
-          (hash != null && hash.isNotEmpty && playing?['blurHash'] == hash))) {
-    theme.accept(menu);
-  }
   final stored = _storedScheme(hash, theme);
   if (stored != null) theme.accept({..._menuColors(stored), 'final': true});
-  if (theme.colors == null && hash != null && hash.isNotEmpty && theme.pending.isEmpty) {
+  if (theme.colors == null && hash != null && hash.isNotEmpty && theme.standIn == null) {
     // Start on the first row. Later rows and page-priority asks join the same worker.
     // Only the quick stand-in: Finamp's full theme runs for covers the watch shows and menus it opens.
     unawaited(_watchArtworkEntry(picture, '', id: item.id.raw, blurHash: hash, colorsOnly: true));

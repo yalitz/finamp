@@ -122,8 +122,15 @@ final class WatchModeHelper {
             return result(true)
         case "quickAction":
             switch args["action"] as? String {
-            case "shuffleTracks": try await shuffle(favoritesOnly: config?.onlyFavorites ?? false)
-            case "playRandomFavoriteItem": try await shuffle(favoritesOnly: true)
+            case "shuffleTracks": try await shuffle()
+            case "playRandomFavoriteItem":
+                // One favourite, whatever its kind, as Finamp picks it.
+                // Finamp: `lib/services/audio_service_helper.dart`, `AudioServiceHelper.playRandomItem`
+                let favorites = downloads.collections().filter { $0.type != "Audio" } + downloads.allTracks()
+                guard let pick = favorites.filter(\.isFavorite).randomElement() else {
+                    throw PhoneError.phone(String(localized: "Nothing to play"))
+                }
+                try await play(["type": "item", "id": pick.id])
             default: throw Self.unavailable
             }
             return result(true)
@@ -157,24 +164,20 @@ final class WatchModeHelper {
         case "output":
             let route = player.route
             return result(["route": route.name, "routeType": route.type])
-        case "setSetting":
-            guard let enabled = args["enabled"] as? Bool else { throw Self.unavailable }
-            switch args["name"] as? String {
-            case "albumArtists":
-                guard var config else { throw Self.unavailable }
-                config.albumArtists = enabled
-                self.config = config
-                WatchMode.shared.setListOptions(config)
-                push(["albumArtists": enabled])
-            default:
-                throw Self.unavailable
-            }
-            return result(true)
         case "artworks":
             return await artworks(args["items"] as? [[String: Any]] ?? [])
         default:
             throw Self.unavailable
         }
+    }
+
+    // The Artists tab's switch (Remote's: `RemoteLibraryOptions`).
+    func setAlbumArtists(_ albumArtists: Bool) {
+        guard var config else { return }
+        config.albumArtists = albumArtists
+        self.config = config
+        WatchMode.shared.setListOptions(config)
+        push(["albumArtists": albumArtists])
     }
 
     // Home's tiles, as Finamp's quick actions look: the two the watch can do by itself.
@@ -184,9 +187,10 @@ final class WatchModeHelper {
         ["index": 1, "title": String(localized: "Random Favorite"), "action": "playRandomFavoriteItem"],
     ]
 
-    // Home can shuffle all downloaded tracks or just favourites; a genre limits it to that genre's tracks.
+    // Every downloaded track, or the favourites with the library's Favorites filter on.
     // Finamp: `lib/services/audio_service_helper.dart`, `AudioServiceHelper.shuffleAll`
-    private func shuffle(favoritesOnly: Bool) async throws {
+    private func shuffle() async throws {
+        let favoritesOnly = config?.onlyFavorites ?? false
         let count = config?.shuffleCount ?? 250
         let tracks = Array(downloads.allTracks().filter { track in
             !favoritesOnly || track.isFavorite
@@ -196,10 +200,6 @@ final class WatchModeHelper {
     }
 
     // MARK: Lists
-
-    // A page is never bigger than the pages ask for, whatever is asked: the phone's own cap (`_defaultPageSize`,
-    // `watch_helper.dart`), not Finamp's page size.
-    private static let pageLimit = 50
 
     private func listOptions(_ args: [String: Any], writing: Bool) throws -> [String: Any] {
         guard let type = args["type"] as? String,
@@ -239,7 +239,7 @@ final class WatchModeHelper {
     private func list(_ args: [String: Any]) throws -> [String: Any] {
         let type = args["type"] as? String ?? ""
         let offset = max(0, args["offset"] as? Int ?? 0)
-        let limit = min(max(args["limit"] as? Int ?? Self.pageLimit, 1), Self.pageLimit)
+        let limit = max(args["limit"] as? Int ?? Pager.pageSize, 1)
         let items: [JFItem]
         // By kind (`LibraryKind.order`).
         if type == "downloads" {
@@ -297,7 +297,7 @@ final class WatchModeHelper {
         return answer
     }
 
-    private func listPage(_ items: [JFItem], offset: Int = 0, limit: Int = WatchModeHelper.pageLimit) -> [String: Any] {
+    private func listPage(_ items: [JFItem], offset: Int = 0, limit: Int = Pager.pageSize) -> [String: Any] {
         let rows = items.dropFirst(offset).prefix(limit).map(row)
         return ["items": rows, "hasMore": offset + rows.count < items.count]
     }
@@ -751,7 +751,7 @@ final class WatchModeHelper {
     private func queueRow(_ entry: QueueEntry) -> [String: Any] {
         var result = row(entry.track)
         result["entryId"] = entry.id
-        result["subtitle"] = Self.capped(entry.track.artists?.joined(separator: ", "))
+        result["subtitle"] = Self.capped(entry.track.artists?.joined(separator: ", ") ?? entry.track.albumArtist)
         return result
     }
 
@@ -777,8 +777,8 @@ final class WatchModeHelper {
         case ("tracks", nil):
             tracks = Array(tab("tracks", args: args).dropFirst(from).prefix(window))
             // A genre's Tracks list plays from the genre, as the phone's (`_playTracksPage`).
-            let genre = (args["genreId"] as? String).flatMap { sent[$0] ?? downloads.item($0) ?? downloads.genreOfItems($0) }
-            source = genre.map { Self.capped($0.name) } ?? String(localized: "All Tracks")
+            sourceItem = (args["genreId"] as? String).flatMap { sent[$0] ?? downloads.item($0) ?? downloads.genreOfItems($0) }
+            source = sourceItem.map { Self.capped($0.name) } ?? String(localized: "All Tracks")
         case ("downloads", _):
             // The tracks downloaded on their own, as the Downloads page lists them.
             tracks = downloads.collections().filter { $0.type == "Audio" }.flatMap { downloads.tracks(of: $0.id) }
@@ -788,7 +788,7 @@ final class WatchModeHelper {
             tracks = try menuTracks(seed)
             source = Self.capped(seed.name)
             // What "From" opens and Home's Recently Played lists, once it plays (`start`).
-            if ["MusicAlbum", "Playlist", "MusicArtist"].contains(seed.type) { sourceItem = seed }
+            if seed.type != "Audio" { sourceItem = seed }
         case ("search", _):
             let query = args["query"] as? String ?? ""
             tracks = searchTracks(query)
@@ -912,12 +912,11 @@ final class WatchModeHelper {
         try await player.play(tracks, startAt: index, shuffle: shuffle)
         // Only once it plays: a play that fails (no headphones chosen) leaves the queue, its "From" and Home's Recently
         // Played as they were. Recently Played lists what the phone's does: albums, playlists and artists
-        // (`watch_home.dart`), which are also what "From" opens.
+        // (`watch_home.dart`).
         queueSource = source
         fromAllTracks = allTracks
-        let collection = sourceItem.flatMap { ["MusicAlbum", "Playlist", "MusicArtist"].contains($0.type ?? "") ? $0 : nil }
-        queueSourceItem = collection
-        if let collection { played(collection) }
+        queueSourceItem = sourceItem
+        if let sourceItem, ["MusicAlbum", "Playlist", "MusicArtist"].contains(sourceItem.type) { played(sourceItem) }
     }
 
     private func played(_ collection: JFItem) {

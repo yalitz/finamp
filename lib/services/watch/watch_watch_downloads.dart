@@ -18,8 +18,7 @@ const _watchDownloadTypes = {
 const _watchCoverSide = 600;
 
 // The order must stay the same between pages, including repeated playlist entries.
-// Finamp: `lib/models/finamp_models.dart`, `FinampSettings.downloadTranscodingProfile`. Sync has no question, so
-// snapshot its profile on page one.
+// Its quality is kept from page one.
 // One per download by its offer token, kept after its last page (a lost reply is asked again), so starting another
 // download doesn't fail one still on its way; the oldest goes past `_watchTracksLimit`.
 final Map<String, ({BaseItemId id, List<BaseItemDto> tracks, DownloadProfile? profile})> _watchTracks = {};
@@ -101,10 +100,7 @@ String _watchExtension(BaseItemDto track, DownloadProfile? profile) {
 // the same theme made on the CPU (`_followCover`). No time limit, as a track or cover file has none. Only a picture
 // that can't be read at all gets what Finamp shows then: its default theme.
 // Finamp: `lib/services/theme_provider.dart`, `FinampThemeFromImage.build`
-Future<Map<String, int>?> _watchCoverColors(
-  BaseItemDto item, {
-  Future<ColorScheme?> Function(BaseItemDto cover)? finampTheme,
-}) async {
+Future<Map<String, int>?> _watchCoverColors(BaseItemDto item, {_CoverFollower follow = _followCover}) async {
   final imageId = item.imageId;
   if (imageId == null) {
     _logger.warning("Watch download ${item.id.raw}: no palette — missing image id");
@@ -113,27 +109,17 @@ Future<Map<String, int>?> _watchCoverColors(
   final picture = "$imageId-${_imageTag(item)}";
   final blurHash = _blurHash(item);
   final clock = Stopwatch()..start();
+  final account = _cachesAccount;
   var source = "already known";
-  final answer = await _watchArtworkEntry(
-    picture,
-    '',
-    id: item.id.raw,
-    blurHash: blurHash,
-    colorsOnly: true,
-    wantFinal: true,
-    follow: finampTheme == null ? item : null,
-    finampTheme: finampTheme,
-  );
-  var colors = answer['colors'] as Map<String, Object>?;
+  var colors = _knowsFinalColors(picture, blurHash) ? _pair(picture, blurHash).theme.colors : null;
   // Not known yet: Finamp's theme of the followed cover (as Playback waits for its theme), else ours.
-  if (colors?['final'] != true && finampTheme == null) {
+  if (colors?['final'] != true) {
     source = _isAppResumed() ? "Finamp's theme" : "the CPU theme (Finamp in the background)";
-    colors = await _followCover(picture, blurHash, item).timeout(_followStallRetry, onTimeout: () => null);
-    // An account change ends the wait with nothing: no new analysis of the old account's cover.
-    _stillSameAccount();
-    if (colors?['final'] != true) {
+    colors = await follow(picture, blurHash, item).timeout(_followStallRetry, onTimeout: () => null);
+    // Not after an account change, which ends the wait with nothing and refuses the page (`_stillSameAccount`).
+    if (colors?['final'] != true && account == _cachesAccount) {
       source = "the CPU theme (Finamp's gave none in ${clock.elapsed.inSeconds} s)";
-      colors = await _followCover(picture, blurHash, item, cpu: true);
+      colors = await follow(picture, blurHash, item, cpu: true);
     }
   }
   if (colors?['final'] != true) {
@@ -175,21 +161,14 @@ Future<Map<String, Object?>> _watchDownload(Map<String, dynamic> arguments) asyn
     }
     profile = cached.profile;
   } else {
-    // No transcoding question on this watch: the original, or Finamp's download profile when the watch asks for it.
-    // The watch's choice (`kbps`: 320, 256, 128 or 64) in Finamp's download codec, or AAC (`_watchCodec`); without
-    // one, Finamp's own profile when the watch asks to transcode (in AAC instead of Opus, which the watch can't
-    // play), else the original files.
+    // The watch's choice (`kbps`: 320, 256, 128 or 64) in Finamp's download codec, or AAC (`_watchCodec`); without one
+    // the original files.
     final kbps = arguments['kbps'];
     if (kbps is int && kbps <= 0) {
       throw PlatformException(code: "error", message: GlobalSnackbar.requireL10n.watchActionFailed);
     }
-    final finampProfile = settings.downloadTranscodingProfile;
     profile = kbps is int
         ? DownloadProfile(transcodeCodec: _watchCodec(settings.downloadTranscodingCodec), bitrate: kbps * 1000)
-        : arguments['transcode'] == true
-        ? (finampProfile.codec.iosCompatible
-              ? finampProfile
-              : DownloadProfile(transcodeCodec: FinampTranscodingCodec.aac, bitrate: finampProfile.stereoBitrate))
         : null;
   }
   final pageToken = token ?? const Uuid().v4();
@@ -292,7 +271,7 @@ Future<Map<String, Object?>> _watchDownloadPage(
   required FinampFeatureChipsConfiguration featureChipsConfiguration,
   required Uri? Function(BaseItemDto item, {int? maxWidth, int? maxHeight}) imageUrl,
   required Uri Function(BaseItemDto item, {DownloadProfile? transcodingProfile}) trackDownloadUrl,
-  Future<ColorScheme?> Function(BaseItemDto cover)? coverTheme,
+  _CoverFollower follow = _followCover,
   // The page's size after each track: the running count (`counted`) unless a test measures it again in full.
   int Function(Map<String, Object?> page, int counted)? pageBytes,
 }) async {
@@ -318,7 +297,7 @@ Future<Map<String, Object?>> _watchDownloadPage(
 
   includePictures(item);
   final page = <String, Object?>{
-    // Finamp: `lib/services/downloads_service.dart`, `DownloadsService`. Sync also needs the current network policy.
+    // Finamp: `lib/services/downloads_service.dart`, `DownloadsService`
     'requireWifiForDownloads': requireWifiForDownloads,
     'offer': offer,
     'collection': _watchDownloadItem(item),
@@ -388,7 +367,7 @@ Future<Map<String, Object?>> _watchDownloadPage(
   Future<void> worker() async {
     while (pending.moveNext()) {
       final entry = pending.current;
-      final palette = await _watchCoverColors(entry.value, finampTheme: coverTheme);
+      final palette = await _watchCoverColors(entry.value, follow: follow);
       if (palette != null) colors[entry.key] = palette;
     }
   }
@@ -399,7 +378,6 @@ Future<Map<String, Object?>> _watchDownloadPage(
   return page;
 }
 
-// Its parts the tests reach.
 // Finamp builds every file's address from the server's (`JellyfinApiHelper.getTrackDownloadUrl`, `getImageUrl`), user
 // name, password and query included. A page carries those addresses to the watch, which keeps them with its downloads,
 // so a server address with any of them can't download to the watch (the iPhone's fetch refuses them anyway,
@@ -410,6 +388,7 @@ bool _watchSafeAddresses(String publicAddress, String localAddress) => [publicAd
   return uri != null && uri.userInfo.isEmpty && !uri.hasQuery && !uri.hasFragment;
 });
 
+// Its parts the tests reach.
 abstract final class WatchDownloadsToWatchTesting {
   @visibleForTesting
   static bool watchSafeAddresses(String publicAddress, String localAddress) =>
@@ -443,7 +422,7 @@ abstract final class WatchDownloadsToWatchTesting {
     required FinampFeatureChipsConfiguration featureChipsConfiguration,
     required Uri? Function(BaseItemDto item, {int? maxWidth, int? maxHeight}) imageUrl,
     required Uri Function(BaseItemDto item, {DownloadProfile? transcodingProfile}) trackDownloadUrl,
-    Future<ColorScheme?> Function(BaseItemDto cover)? coverTheme,
+    required Future<ColorScheme?> Function(BaseItemDto cover) coverTheme,
     int Function(Map<String, Object?> page, int counted)? pageBytes,
   }) => _watchDownloadPage(
     item,
@@ -455,7 +434,10 @@ abstract final class WatchDownloadsToWatchTesting {
     featureChipsConfiguration: featureChipsConfiguration,
     imageUrl: imageUrl,
     trackDownloadUrl: trackDownloadUrl,
-    coverTheme: coverTheme,
+    follow: (_, _, item, {pushKey, cpu = false}) async {
+      final scheme = await coverTheme(item);
+      return scheme == null ? null : {..._menuColors(scheme), 'final': true};
+    },
     pageBytes: pageBytes,
   );
 

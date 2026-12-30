@@ -5,7 +5,7 @@ final _homeFeature = _WatchFeature(
   requests: {
     'home': (_) => _home(),
     'quickAction': (arguments) async {
-      await _runQuickAction(arguments['index'] as int, arguments['action'] as String?);
+      await _runQuickAction(arguments['index'] as int?, arguments['action'] as String);
       return true;
     },
   },
@@ -45,14 +45,16 @@ List<Map<String, Object>> _quickActions() {
   ];
 }
 
-Future<void> _runQuickAction(int index, String? name) async {
+// No `asked` index from the watch face, which knows an action by its name only.
+Future<void> _runQuickAction(int? asked, String name) async {
   final actions = FinampSettingsHelper.finampSettings.homeScreenConfiguration.actions;
+  final index = asked ?? actions.indexWhere((action) => action.action.name == name);
   final context = GlobalSnackbar.rawMaterialAppNavigatorKey.currentContext;
   // Also a stale index, when the actions were reordered: the name no longer matches.
   if (index < 0 ||
       index >= actions.length ||
       !_watchQuickActions.contains(actions[index].action) ||
-      (name != null && actions[index].action.name != name)) {
+      actions[index].action.name != name) {
     throw PlatformException(code: "changed", message: GlobalSnackbar.requireL10n.watchQuickActionsChanged);
   }
   if (context == null) {

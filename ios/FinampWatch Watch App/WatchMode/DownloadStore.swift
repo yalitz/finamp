@@ -124,9 +124,7 @@ final class DownloadStore {
         var item: JFItem
         var trackIDs: [String]
         var playlistEntryIDs: [String?]?
-        // Sync uses the collection's choice even when a shared track has a different encoding.
-        var transcoded: Bool?
-        // The quality picked for it (320, 256, 128, 64); nil for the original files. Sync asks for it again, and the
+        // The quality picked for it (320, 256, 128, 64); nil for the original files. The
         // Downloads tab shows it ("AAC@128"), as the iPhone's does.
         var kbps: Int?
         // The file type that quality was asked in ("m4a"), for its label: a track shared with another download keeps
@@ -279,7 +277,7 @@ final class DownloadStore {
     // Repeated playlist entries keep their positions but share one audio file.
     func download(
         _ collection: JFItem, tracks: [DownloadTrack], covers: [String: URL],
-        colors: [String: CoverColors], transcoded: Bool, kbps: Int? = nil,
+        colors: [String: CoverColors], kbps: Int? = nil,
         requireWifiForDownloads: Bool
     ) throws {
         guard let account = AccountStore.shared.account, !account.isEmpty,
@@ -314,7 +312,6 @@ final class DownloadStore {
         index.collections[collection.id] = Collection(
             item: collection, trackIDs: tracks.map { $0.item.id },
             playlistEntryIDs: collection.type == "Playlist" ? tracks.map { $0.item.playlistItemID } : nil,
-            transcoded: transcoded,
             kbps: kbps,
             requestedExt: tracks.first.map { Self.fileExtension($0.ext) }
         )
@@ -1117,7 +1114,8 @@ final class DownloadStore {
         private static func store(_ index: Index) -> NSError? {
             do {
                 let data = try JSONEncoder().encode(index)
-                try data.write(to: DownloadStore.indexFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                // Readable before the watch is first unlocked after a restart, when watchOS may already wake the app.
+                try data.write(to: DownloadStore.indexFile, options: [.atomic, .noFileProtection])
                 return nil
             } catch {
                 return error as NSError
